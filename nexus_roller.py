@@ -1,0 +1,602 @@
+#!/usr/bin/env python3
+"""
+nexus_roller.py — locked version + solver timeout + CLI arg for dice count
+
+Additions:
+- Solver timeout for EXACT post-explosion solving (falls back to heuristic if exceeded).
+- CLI argument so number of dice can be provided from terminal:
+    python3 nexus_roller.py 35
+    python3 nexus_roller.py -n 35
+- Optional flags:
+    --seed INT
+    --timeout SEC   (exact solver time limit; default 0.75)
+    --no-color      (disable ANSI colors)
+
+Flow:
+1) Roll initial pool, display PRE-EXPLOSION report.
+2) If natural 10s exist, ask whether to explode.
+3) If explode, resolve chain explosions and display POST-EXPLOSION report.
+
+Python 3.10+
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from functools import lru_cache
+from typing import Dict, List, Optional, Tuple
+import argparse
+import random
+import sys
+import time
+
+
+THRESHOLD = 10
+DIE_SIDES = 10
+
+# Safety cap: exact solver can still be expensive on huge pools even with timeout.
+MAX_EXACT_DICE = 250
+DEFAULT_EXACT_TIMEOUT_SEC = 0.75
+
+
+# -----------------------------
+# ANSI pretty output helpers
+# -----------------------------
+class C:
+    RESET = "\033[0m"
+    BOLD = "\033[1m"
+
+    RED = "\033[31m"
+    GREEN = "\033[32m"
+    YELLOW = "\033[33m"
+    BLUE = "\033[34m"
+    MAGENTA = "\033[35m"
+    CYAN = "\033[36m"
+    GRAY = "\033[90m"
+
+
+USE_COLOR = True
+
+
+def color(text: object, code: str) -> str:
+    if not USE_COLOR:
+        return str(text)
+    return f"{code}{text}{C.RESET}"
+
+
+def box(title: str) -> str:
+    # Title may include ANSI; length is "good enough" visually.
+    line = "═" * (len(title) + 2)
+    return f"\n╔{line}╗\n║ {title} ║\n╚{line}╝\n"
+
+
+def _bar(current: int, maximum: int, width: int = 22) -> str:
+    if maximum <= 0:
+        maximum = 1
+    filled = int(round((current / maximum) * width))
+    filled = max(0, min(width, filled))
+    return "█" * filled + "░" * (width - filled)
+
+
+def _count_map(values: List[int]) -> Dict[int, int]:
+    m: Dict[int, int] = {}
+    for v in values:
+        m[v] = m.get(v, 0) + 1
+    return m
+
+
+def render_pool_with_explosions(pool_desc: List[int], explosion_rolls: List[int]) -> str:
+    """
+    Color-code dice in the pool:
+    - Exploded dice (originating from explosion rolls) are magenta.
+    - Natural 10s (non-exploded) are yellow.
+    - All other non-exploded dice are cyan.
+
+    Uses a value->count multiset map of explosion_rolls; for equal values, any instance may be marked.
+    """
+    exploded_counts = _count_map(explosion_rolls)
+    parts: List[str] = ["["]
+
+    for idx, v in enumerate(pool_desc):
+        is_exploded = exploded_counts.get(v, 0) > 0
+        if is_exploded:
+            exploded_counts[v] -= 1
+            parts.append(color(str(v), C.MAGENTA + C.BOLD))
+        else:
+            if v == 10:
+                parts.append(color(str(v), C.YELLOW + C.BOLD))
+            else:
+                parts.append(color(str(v), C.CYAN))
+
+        if idx != len(pool_desc) - 1:
+            parts.append(", ")
+    parts.append("]")
+    return "".join(parts)
+
+
+# -----------------------------
+# Result model
+# -----------------------------
+@dataclass(frozen=True)
+class Result:
+    dice_final_sorted: List[int]
+    successes: List[List[int]]
+    remainders: List[int]
+    exploded: bool
+    explosion_rolls: List[int]
+    total_sum: int
+    max_success_bound: int
+    remainder_count: int
+    verified_optimal: bool     # True if exact solver finished OR boundary reached
+    used_exact_solver: bool    # True if exact solver finished; False if heuristic used (including timeout)
+    timed_out: bool            # True if exact solver timed out and we fell back
+
+
+# -----------------------------
+# Core dice + explosion logic
+# -----------------------------
+def roll_d10(n: int, rng: random.Random) -> List[int]:
+    return [rng.randint(1, DIE_SIDES) for _ in range(n)]
+
+
+def resolve_explosions(current_pool: List[int], rng: random.Random) -> List[int]:
+    """
+    Explosion rule:
+    - For each natural 10 in the current pool, roll one additional die.
+    - If any exploded die is also a natural 10, it triggers another roll (chain).
+    Returns ONLY the additional dice produced (not including current_pool).
+    """
+    additional: List[int] = []
+    queue = current_pool.count(10)
+
+    while queue > 0:
+        new_rolls = roll_d10(queue, rng)
+        additional.extend(new_rolls)
+        queue = new_rolls.count(10)
+
+    return additional
+
+
+# -----------------------------
+# Heuristic solver (fallback)
+# -----------------------------
+def maximize_successes_heuristic(dice_sorted_desc: List[int], threshold: int = THRESHOLD) -> Tuple[List[List[int]], List[int]]:
+    if not dice_sorted_desc:
+        return [], []
+
+    dice = list(dice_sorted_desc)
+    successes: List[List[int]] = []
+
+    tens_count = 0
+    others: List[int] = []
+    for d in dice:
+        if d == 10:
+            tens_count += 1
+        else:
+            others.append(d)
+    for _ in range(tens_count):
+        successes.append([10])
+
+    others.sort()
+    i, j = 0, len(others) - 1
+    leftovers: List[int] = []
+    while i < j:
+        if others[i] + others[j] >= threshold:
+            successes.append([others[j], others[i]])
+            i += 1
+            j -= 1
+        else:
+            leftovers.append(others[i])
+            i += 1
+    if i == j:
+        leftovers.append(others[i])
+
+    leftovers.sort()
+    l, r = 0, len(leftovers) - 1
+    remainders: List[int] = []
+
+    while l <= r:
+        anchor = leftovers[r]
+        r -= 1
+        group = [anchor]
+        s = anchor
+        while l <= r and s < threshold:
+            group.append(leftovers[l])
+            s += leftovers[l]
+            l += 1
+        if s >= threshold:
+            group.sort(reverse=True)
+            successes.append(group)
+        else:
+            remainders.append(anchor)
+            if l <= r:
+                remainders.extend(leftovers[l : r + 1])
+            break
+
+    successes.sort(key=lambda g: (len(g), sum(g), g), reverse=True)
+    remainders.sort(reverse=True)
+    return successes, remainders
+
+
+# -----------------------------
+# EXACT solver (branch-and-bound on counts) + timeout
+# -----------------------------
+def _to_counts(dice: List[int]) -> Tuple[int, ...]:
+    counts = [0] * 10  # idx 0->face1 ... 9->face10
+    for d in dice:
+        counts[d - 1] += 1
+    return tuple(counts)
+
+
+def _counts_to_list_desc(counts: Tuple[int, ...]) -> List[int]:
+    out: List[int] = []
+    for face in range(10, 0, -1):
+        out.extend([face] * counts[face - 1])
+    return out
+
+
+def _subtract_counts(a: Tuple[int, ...], b: Tuple[int, ...]) -> Tuple[int, ...]:
+    return tuple(a[i] - b[i] for i in range(10))
+
+
+def _can_apply(state: Tuple[int, ...], use: Tuple[int, ...]) -> bool:
+    return all(use[i] <= state[i] for i in range(10))
+
+
+def _sum_counts(state: Tuple[int, ...]) -> int:
+    return sum((i + 1) * state[i] for i in range(10))
+
+
+def _generate_candidate_groups() -> List[Tuple[int, ...]]:
+    """
+    Generate all multiset count-tuples over faces 1..10 such that:
+      THRESHOLD <= sum(group) <= 19
+
+    Keeping sum <= 19 is safe for max-count packing: burning >= 20 pips inside one success
+    can never increase the number of successes.
+    """
+    results: List[Tuple[int, ...]] = []
+    curr = [0] * 10
+
+    def rec(face: int, running_sum: int):
+        if running_sum >= THRESHOLD:
+            results.append(tuple(curr))
+        if running_sum >= 19 or face > 10:
+            return
+
+        val = face
+        max_k = (19 - running_sum) // val
+        orig = curr[face - 1]
+        for k in range(0, max_k + 1):
+            curr[face - 1] = orig + k
+            rec(face + 1, running_sum + k * val)
+        curr[face - 1] = orig
+
+    rec(1, 0)
+    results = [g for g in results if any(g)]
+    # Order: tighter sums first, then fewer dice (helps pruning)
+    results.sort(key=lambda g: (_sum_counts(g), sum(g)))
+    return results
+
+
+CANDIDATE_GROUPS = _generate_candidate_groups()
+
+
+def maximize_successes_exact(
+    dice_sorted_desc: List[int],
+    *,
+    timeout_sec: float,
+) -> Tuple[List[List[int]], List[int]]:
+    """
+    Exact maximum via recursion + memo on counts, with a hard timeout.
+
+    Raises TimeoutError if time limit exceeded.
+    """
+    initial = _to_counts(dice_sorted_desc)
+    start = time.monotonic()
+
+    @lru_cache(maxsize=None)
+    def solve(state: Tuple[int, ...]) -> Tuple[int, Optional[Tuple[int, ...]]]:
+        if (time.monotonic() - start) > timeout_sec:
+            raise TimeoutError
+
+        total = _sum_counts(state)
+        if total < THRESHOLD:
+            return 0, None
+
+        ub = total // THRESHOLD
+        if ub == 0:
+            return 0, None
+
+        best = 0
+        best_group: Optional[Tuple[int, ...]] = None
+
+        for group in CANDIDATE_GROUPS:
+            if not _can_apply(state, group):
+                continue
+
+            next_state = _subtract_counts(state, group)
+            next_sum = _sum_counts(next_state)
+
+            # bound prune
+            if 1 + (next_sum // THRESHOLD) <= best:
+                continue
+
+            sub_best, _ = solve(next_state)
+            score = 1 + sub_best
+            if score > best:
+                best = score
+                best_group = group
+                if best == ub:
+                    break
+
+        return best, best_group
+
+    groups: List[List[int]] = []
+    state = initial
+    while True:
+        best_score, group = solve(state)
+        if group is None or best_score == 0:
+            break
+        groups.append(_counts_to_list_desc(group))
+        state = _subtract_counts(state, group)
+
+    remainders = _counts_to_list_desc(state)
+    groups.sort(key=lambda g: (len(g), sum(g), g), reverse=True)
+    return groups, remainders
+
+
+def maximize_successes(
+    dice_sorted_desc: List[int],
+    *,
+    timeout_sec: float,
+) -> Tuple[List[List[int]], List[int], bool, bool]:
+    """
+    Returns (successes, remainders, used_exact_solver, timed_out)
+    """
+    if len(dice_sorted_desc) > MAX_EXACT_DICE:
+        s, r = maximize_successes_heuristic(dice_sorted_desc)
+        return s, r, False, False
+
+    try:
+        s, r = maximize_successes_exact(dice_sorted_desc, timeout_sec=timeout_sec)
+        return s, r, True, False
+    except TimeoutError:
+        s, r = maximize_successes_heuristic(dice_sorted_desc)
+        return s, r, False, True
+
+
+def compute_result(
+    dice_pool_sorted_desc: List[int],
+    *,
+    exploded: bool,
+    explosion_rolls: Optional[List[int]] = None,
+    timeout_sec: float,
+) -> Result:
+    explosion_rolls = explosion_rolls or []
+
+    successes, remainders, used_exact, timed_out = maximize_successes(
+        dice_pool_sorted_desc, timeout_sec=timeout_sec
+    )
+
+    total_sum = sum(dice_pool_sorted_desc)
+    max_bound = total_sum // THRESHOLD
+    remainder_count = len(remainders)
+
+    # If we hit the theoretical boundary, it's optimal no matter what.
+    verified_optimal = used_exact or (len(successes) == max_bound)
+
+    return Result(
+        dice_final_sorted=dice_pool_sorted_desc,
+        successes=successes,
+        remainders=remainders,
+        exploded=exploded,
+        explosion_rolls=explosion_rolls,
+        total_sum=total_sum,
+        max_success_bound=max_bound,
+        remainder_count=remainder_count,
+        verified_optimal=verified_optimal,
+        used_exact_solver=used_exact,
+        timed_out=timed_out,
+    )
+
+
+# -----------------------------
+# Pretty reporting
+# -----------------------------
+def format_report(title: str, result: Result, *, show_explosion_details: bool = True) -> str:
+    lines: List[str] = []
+
+    lines.append(box(color(title, C.BOLD + C.CYAN)))
+
+    # Explosion indicator
+    if result.exploded:
+        boom = color("💥 EXPLOSIONS: ON", C.MAGENTA + C.BOLD)
+    else:
+        boom = color("⦿ EXPLOSIONS: OFF", C.GRAY)
+    lines.append(boom)
+
+    # Solver note
+    if result.used_exact_solver:
+        lines.append(color("✓ Exact solver: finished", C.GREEN))
+    elif result.timed_out:
+        lines.append(color("⏱ Exact solver: timed out → heuristic fallback", C.MAGENTA + C.BOLD))
+    else:
+        lines.append(color("ⓘ Heuristic solver (pool too large for exact)", C.MAGENTA))
+    lines.append("")
+
+    # Dice pool
+    lines.append(color("Dice Pool:", C.BLUE + C.BOLD))
+    if result.exploded and result.explosion_rolls:
+        pool_str = render_pool_with_explosions(result.dice_final_sorted, result.explosion_rolls)
+        legend = (
+            f"  Legend: {color('original', C.CYAN)}  "
+            f"{color('10', C.YELLOW + C.BOLD)}  "
+            f"{color('exploded', C.MAGENTA + C.BOLD)}"
+        )
+        lines.append(f"  {pool_str}")
+        lines.append(legend)
+    else:
+        pool_str = render_pool_with_explosions(result.dice_final_sorted, [])
+        legend = f"  Legend: {color('10', C.YELLOW + C.BOLD)}  {color('other', C.CYAN)}"
+        lines.append(f"  {pool_str}")
+        lines.append(legend)
+    lines.append("")
+
+    achieved = len(result.successes)
+    maxb = result.max_success_bound
+
+    # Totals
+    lines.append(color("Totals:", C.BLUE + C.BOLD))
+    lines.append(f"  Total Dice: {color(len(result.dice_final_sorted), C.YELLOW)}")
+    lines.append(f"  Sum of Dice: {color(result.total_sum, C.YELLOW)}")
+    lines.append(f"  Max Success Boundary (floor(total/10)): {color(maxb, C.YELLOW)}")
+
+    # Status
+    if achieved == maxb:
+        status = color("OPTIMAL (hit theoretical ceiling)", C.GREEN + C.BOLD)
+    else:
+        status = color("Optimality not guaranteed (below ceiling)", C.MAGENTA + C.BOLD) if not result.verified_optimal else color(
+            "OPTIMAL (verified by solver)", C.GREEN + C.BOLD
+        )
+    lines.append(f"  Status: {status}")
+    lines.append("")
+
+    # Success meter
+    meter = _bar(achieved, maxb, width=22)
+    lines.append(color("Success Meter:", C.GREEN + C.BOLD))
+    lines.append(f"  [{color(meter, C.GREEN)}]  {color(achieved, C.GREEN + C.BOLD)} / {color(maxb, C.YELLOW)}")
+    lines.append("")
+
+    # Explosion details (post only)
+    if result.exploded and show_explosion_details:
+        lines.append(color("Explosion Rolls:", C.MAGENTA + C.BOLD))
+        lines.append(f"  {color(str(sorted(result.explosion_rolls, reverse=True)), C.MAGENTA)}")
+        lines.append("")
+
+    # Success list
+    lines.append(color(f"Successes ({achieved}):", C.GREEN + C.BOLD))
+    for idx, combo in enumerate(result.successes, start=1):
+        combo_sum = sum(combo)
+        lines.append(
+            f"  {color(f'#{idx:02d}', C.GREEN)} {combo}  "
+            f"(sum={color(combo_sum, C.GREEN)})"
+        )
+
+    # Remainders (COUNT)
+    lines.append("")
+    lines.append(color("Remainders:", C.RED + C.BOLD))
+    lines.append(f"  {color(str(result.remainders), C.RED)}")
+    lines.append(f"  Remainder Dice Count: {color(result.remainder_count, C.RED + C.BOLD)}")
+
+    return "\n".join(lines)
+
+
+# -----------------------------
+# CLI helpers
+# -----------------------------
+def ask_yes_no(prompt: str) -> bool:
+    while True:
+        val = input(prompt).strip().lower()
+        if val in ("y", "yes"):
+            return True
+        if val in ("n", "no"):
+            return False
+        print("Please answer y/n.")
+
+
+def ask_int(prompt: str, *, min_value: int = 1, max_value: int = 10_000) -> int:
+    while True:
+        raw = input(prompt).strip()
+        try:
+            n = int(raw)
+        except ValueError:
+            print("Please enter a whole number.")
+            continue
+        if n < min_value:
+            print(f"Please enter a number >= {min_value}.")
+            continue
+        if n > max_value:
+            print(f"Please enter a number <= {max_value}.")
+            continue
+        return n
+
+
+# -----------------------------
+# Main flow
+# -----------------------------
+def run_once(
+    *,
+    n: Optional[int],
+    seed: Optional[int],
+    timeout_sec: float,
+) -> int:
+    rng = random.Random(seed)
+
+    if n is None:
+        n = ask_int("How many d10 to roll? ", min_value=1, max_value=10_000)
+
+    initial = roll_d10(n, rng)
+    initial_sorted = sorted(initial, reverse=True)
+
+    # Pre-explosion report
+    pre = compute_result(initial_sorted, exploded=False, timeout_sec=timeout_sec)
+    print(format_report("nexus_roller — PRE-EXPLOSION", pre, show_explosion_details=False))
+
+    # Prompt AFTER displaying pre-explosion results
+    tens = initial_sorted.count(10)
+    if tens > 0:
+        print()
+        explode = ask_yes_no(color(f"Natural 10s detected: {tens}. Explode? (y/n) ", C.MAGENTA + C.BOLD))
+        if explode:
+            explosion_rolls = resolve_explosions(initial_sorted, rng)
+            final_pool = list(initial_sorted)
+            final_pool.extend(explosion_rolls)
+            final_sorted = sorted(final_pool, reverse=True)
+
+            post = compute_result(
+                final_sorted,
+                exploded=True,
+                explosion_rolls=explosion_rolls,
+                timeout_sec=timeout_sec,
+            )
+            print(format_report("nexus_roller — POST-EXPLOSION", post, show_explosion_details=True))
+
+    return 0
+
+
+def parse_args(argv: List[str]) -> argparse.Namespace:
+    p = argparse.ArgumentParser(add_help=True)
+    p.add_argument("n", nargs="?", type=int, help="number of d10 to roll (optional; otherwise prompt)")
+    p.add_argument("-n", "--num", dest="num", type=int, help="number of d10 to roll (same as positional)")
+    p.add_argument("--seed", type=int, default=None, help="RNG seed for deterministic rolls")
+    p.add_argument("--timeout", type=float, default=DEFAULT_EXACT_TIMEOUT_SEC, help="exact solver timeout in seconds")
+    p.add_argument("--no-color", action="store_true", help="disable ANSI color output")
+    return p.parse_args(argv)
+
+
+def main(argv: List[str]) -> int:
+    global USE_COLOR
+
+    args = parse_args(argv[1:])
+    USE_COLOR = not args.no_color
+
+    n = args.num if args.num is not None else args.n
+    if n is not None and n <= 0:
+        print("Number of dice must be > 0.", file=sys.stderr)
+        return 2
+
+    timeout_sec = float(args.timeout)
+    if timeout_sec <= 0:
+        print("Timeout must be > 0 seconds.", file=sys.stderr)
+        return 2
+
+    try:
+        return run_once(n=n, seed=args.seed, timeout_sec=timeout_sec)
+    except KeyboardInterrupt:
+        print("\nCancelled.")
+        return 130
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
