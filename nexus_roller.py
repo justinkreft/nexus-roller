@@ -22,10 +22,11 @@ Python 3.10+
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from functools import lru_cache
 from typing import Dict, List, Optional, Tuple
 import argparse
+import json
 import random
 import sys
 import time
@@ -632,6 +633,12 @@ def format_report(title: str, result: Result, *, show_explosion_details: bool = 
     return "\n".join(lines)
 
 
+def format_json(result: Result) -> str:
+    """Format result as JSON."""
+    data = asdict(result)
+    return json.dumps(data, indent=2)
+
+
 # -----------------------------
 # CLI helpers
 # -----------------------------
@@ -674,6 +681,8 @@ def run_once(
     explode_mode: str = "ask",
     dice_injection: Optional[List[int]] = None,
     threshold: int = THRESHOLD,
+    output_format: str = "pretty",
+    quiet: bool = False,
 ) -> int:
     rng = random.Random(seed)
 
@@ -690,13 +699,19 @@ def run_once(
 
     # Pre-explosion report
     pre = compute_result(initial_sorted, exploded=False, timeout_sec=timeout_sec, mode=mode, threshold=threshold)
-    print(format_report("nexus_roller — PRE-EXPLOSION", pre, show_explosion_details=False))
 
-    # Prompt AFTER displaying pre-explosion results
+    # Handle explosion logic
+    post: Optional[Result] = None
     tens = initial_sorted.count(10)
     if tens > 0:
-        print()
+        # JSON mode cannot prompt interactively
+        if output_format == "json" and explode_mode == "ask":
+            explode_mode = "n"
+
         if explode_mode == "ask":
+            if not quiet:
+                print(format_report("nexus_roller — PRE-EXPLOSION", pre, show_explosion_details=False))
+                print()
             explode = ask_yes_no(color(f"Natural 10s detected: {tens}. Explode? (y/n) ", C.MAGENTA + C.BOLD))
         elif explode_mode == "y":
             explode = True
@@ -717,6 +732,23 @@ def run_once(
                 mode=mode,
                 threshold=threshold,
             )
+
+    # Output results based on format
+    if output_format == "json":
+        output = {"pre": asdict(pre)}
+        if post:
+            output["post"] = asdict(post)
+        print(json.dumps(output, indent=2))
+    elif quiet:
+        # Quiet mode: only show final result
+        final_result = post if post else pre
+        print(f"Successes: {len(final_result.successes)}/{final_result.max_success_bound}")
+        print(f"Remainders: {final_result.remainder_count}")
+    else:
+        # Pretty mode
+        if explode_mode != "ask" or tens == 0:
+            print(format_report("nexus_roller — PRE-EXPLOSION", pre, show_explosion_details=False))
+        if post:
             print(format_report("nexus_roller — POST-EXPLOSION", post, show_explosion_details=True))
 
     return 0
@@ -753,6 +785,17 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         default=THRESHOLD,
         help=f"success threshold (default: {THRESHOLD})"
     )
+    p.add_argument(
+        "--format",
+        choices=["pretty", "json"],
+        default="pretty",
+        help="output format: pretty (default) or json"
+    )
+    p.add_argument(
+        "--quiet",
+        action="store_true",
+        help="compact output (only final results)"
+    )
     return p.parse_args(argv)
 
 
@@ -760,7 +803,8 @@ def main(argv: List[str]) -> int:
     global USE_COLOR
 
     args = parse_args(argv[1:])
-    USE_COLOR = not args.no_color
+    # Disable colors for JSON mode or if explicitly requested
+    USE_COLOR = not args.no_color and args.format != "json"
 
     n = args.num if args.num is not None else args.n
     if n is not None and n <= 0:
@@ -801,7 +845,9 @@ def main(argv: List[str]) -> int:
             mode=args.mode,
             explode_mode=args.explode,
             dice_injection=dice_injection,
-            threshold=threshold
+            threshold=threshold,
+            output_format=args.format,
+            quiet=args.quiet
         )
     except KeyboardInterrupt:
         print("\nCancelled.")
