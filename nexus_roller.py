@@ -672,6 +672,14 @@ def ask_int(prompt: str, *, min_value: int = 1, max_value: int = 10_000) -> int:
 # -----------------------------
 # Main flow
 # -----------------------------
+@dataclass
+class Telemetry:
+    """Track solver usage statistics during simulation."""
+    exact_solver_count: int = 0
+    timeout_count: int = 0
+    repair_count: int = 0
+
+
 def run_single_trial(
     *,
     n: int,
@@ -680,11 +688,13 @@ def run_single_trial(
     mode: str,
     explode: bool,
     threshold: int,
+    telemetry: Optional[Telemetry] = None,
 ) -> int:
     """
     Run a single trial and return the final success count.
 
     Used by both run_once() and run_simulation().
+    If telemetry is provided, updates solver usage stats.
     """
     initial = roll_d10(n, rng)
     initial_sorted = sorted(initial, reverse=True)
@@ -697,6 +707,15 @@ def run_single_trial(
         mode=mode,
         threshold=threshold
     )
+
+    # Update telemetry if tracking
+    if telemetry is not None:
+        if pre_result.used_exact_solver:
+            telemetry.exact_solver_count += 1
+        if pre_result.timed_out:
+            telemetry.timeout_count += 1
+        if mode == "smart":
+            telemetry.repair_count += 1
 
     # Handle explosion if enabled
     final_success_count = len(pre_result.successes)
@@ -717,6 +736,15 @@ def run_single_trial(
             threshold=threshold
         )
         final_success_count = len(post_result.successes)
+
+        # Update telemetry for post-explosion solve
+        if telemetry is not None:
+            if post_result.used_exact_solver:
+                telemetry.exact_solver_count += 1
+            if post_result.timed_out:
+                telemetry.timeout_count += 1
+            if mode == "smart":
+                telemetry.repair_count += 1
 
     return final_success_count
 
@@ -779,6 +807,7 @@ def run_simulation(
     """
     rng = random.Random(seed)
     success_counts: List[int] = []
+    telemetry = Telemetry()
 
     for _ in range(num_trials):
         count = run_single_trial(
@@ -787,7 +816,8 @@ def run_simulation(
             timeout_sec=timeout_sec,
             mode=mode,
             explode=explode,
-            threshold=threshold
+            threshold=threshold,
+            telemetry=telemetry
         )
         success_counts.append(count)
 
@@ -812,6 +842,11 @@ def run_simulation(
                 "explode": explode,
                 "mode": mode,
                 "distribution": distribution,
+                "telemetry": {
+                    "exact_solver_count": telemetry.exact_solver_count,
+                    "timeout_count": telemetry.timeout_count,
+                    "repair_count": telemetry.repair_count,
+                }
             }
         }
         if target is not None:
@@ -840,6 +875,14 @@ def run_simulation(
         print()
         print(f"  Mean successes: {color(f'{mean_successes:.2f}', C.GREEN + C.BOLD)}")
         print(f"  Range: {color(min_successes, C.YELLOW)} - {color(max_successes, C.YELLOW)}")
+
+        # Show telemetry
+        print()
+        print(color("Solver Telemetry:", C.BLUE + C.BOLD))
+        print(f"  Exact solver used: {color(telemetry.exact_solver_count, C.CYAN)} trials")
+        print(f"  Timeouts: {color(telemetry.timeout_count, C.MAGENTA if telemetry.timeout_count > 0 else C.GRAY)}")
+        print(f"  Repair pass used: {color(telemetry.repair_count, C.CYAN)} trials")
+
         if target is not None:
             print()
             print(f"  Target: {color(f'≥ {target} successes', C.CYAN)}")
