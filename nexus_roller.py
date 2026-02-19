@@ -171,15 +171,15 @@ def maximize_successes_heuristic(dice_sorted_desc: List[int], threshold: int = T
     dice = list(dice_sorted_desc)
     successes: List[List[int]] = []
 
-    tens_count = 0
+    auto_success_count = 0
     others: List[int] = []
     for d in dice:
-        if d == 10:
-            tens_count += 1
+        if d >= threshold:
+            auto_success_count += 1
         else:
             others.append(d)
-    for _ in range(tens_count):
-        successes.append([10])
+    for _ in range(auto_success_count):
+        successes.append([threshold])
 
     others.sort()
     i, j = 0, len(others) - 1
