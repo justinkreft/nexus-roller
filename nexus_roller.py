@@ -658,13 +658,19 @@ def run_once(
     timeout_sec: float,
     mode: str = "exact",
     explode_mode: str = "ask",
+    dice_injection: Optional[List[int]] = None,
 ) -> int:
     rng = random.Random(seed)
 
-    if n is None:
-        n = ask_int("How many d10 to roll? ", min_value=1, max_value=10_000)
+    if dice_injection is not None:
+        # Use injected dice instead of rolling
+        initial = dice_injection
+        n = len(initial)
+    else:
+        if n is None:
+            n = ask_int("How many d10 to roll? ", min_value=1, max_value=10_000)
+        initial = roll_d10(n, rng)
 
-    initial = roll_d10(n, rng)
     initial_sorted = sorted(initial, reverse=True)
 
     # Pre-explosion report
@@ -719,6 +725,12 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         default="ask",
         help="explosion control: ask (interactive), y (always explode), n (never explode)"
     )
+    p.add_argument(
+        "--dice",
+        type=str,
+        default=None,
+        help="inject specific dice values (comma-separated, e.g. '10,9,5,3')"
+    )
     return p.parse_args(argv)
 
 
@@ -738,8 +750,28 @@ def main(argv: List[str]) -> int:
         print("Timeout must be > 0 seconds.", file=sys.stderr)
         return 2
 
+    # Parse --dice injection if provided
+    dice_injection: Optional[List[int]] = None
+    if args.dice:
+        try:
+            dice_injection = [int(x.strip()) for x in args.dice.split(",")]
+            for d in dice_injection:
+                if d < 1 or d > 10:
+                    print("Dice values must be between 1 and 10.", file=sys.stderr)
+                    return 2
+        except ValueError:
+            print("Invalid --dice format. Use comma-separated integers (e.g., '10,9,5,3').", file=sys.stderr)
+            return 2
+
     try:
-        return run_once(n=n, seed=args.seed, timeout_sec=timeout_sec, mode=args.mode, explode_mode=args.explode)
+        return run_once(
+            n=n,
+            seed=args.seed,
+            timeout_sec=timeout_sec,
+            mode=args.mode,
+            explode_mode=args.explode,
+            dice_injection=dice_injection
+        )
     except KeyboardInterrupt:
         print("\nCancelled.")
         return 130
