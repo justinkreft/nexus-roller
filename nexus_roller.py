@@ -132,6 +132,7 @@ class Result:
     timed_out: bool            # True if exact solver timed out and we fell back
     mode: str                  # Solver mode used: fast, smart, exact, strict
     overfill: int              # Total wasted pips (sum of all successes - threshold * success count)
+    threshold: int             # Success threshold used
 
 
 # -----------------------------
@@ -526,6 +527,7 @@ def compute_result(
         timed_out=timed_out,
         mode=mode,
         overfill=overfill,
+        threshold=threshold,
     )
 
 
@@ -585,7 +587,9 @@ def format_report(title: str, result: Result, *, show_explosion_details: bool = 
     lines.append(color("Totals:", C.BLUE + C.BOLD))
     lines.append(f"  Total Dice: {color(len(result.dice_final_sorted), C.YELLOW)}")
     lines.append(f"  Sum of Dice: {color(result.total_sum, C.YELLOW)}")
-    lines.append(f"  Max Success Boundary (floor(total/10)): {color(maxb, C.YELLOW)}")
+    if result.threshold != 10:
+        lines.append(f"  Threshold: {color(result.threshold, C.CYAN)}")
+    lines.append(f"  Max Success Boundary (floor(total/{result.threshold})): {color(maxb, C.YELLOW)}")
     lines.append(f"  Overfill (wasted pips): {color(result.overfill, C.CYAN)}")
 
     # Status
@@ -743,6 +747,12 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         default=None,
         help="inject specific dice values (comma-separated, e.g. '10,9,5,3')"
     )
+    p.add_argument(
+        "--threshold",
+        type=int,
+        default=THRESHOLD,
+        help=f"success threshold (default: {THRESHOLD})"
+    )
     return p.parse_args(argv)
 
 
@@ -760,6 +770,14 @@ def main(argv: List[str]) -> int:
     timeout_sec = float(args.timeout)
     if timeout_sec <= 0:
         print("Timeout must be > 0 seconds.", file=sys.stderr)
+        return 2
+
+    threshold = args.threshold
+    if threshold < 1:
+        print("Threshold must be >= 1.", file=sys.stderr)
+        return 2
+    if threshold > 100:
+        print("Threshold must be <= 100.", file=sys.stderr)
         return 2
 
     # Parse --dice injection if provided
@@ -782,7 +800,8 @@ def main(argv: List[str]) -> int:
             timeout_sec=timeout_sec,
             mode=args.mode,
             explode_mode=args.explode,
-            dice_injection=dice_injection
+            dice_injection=dice_injection,
+            threshold=threshold
         )
     except KeyboardInterrupt:
         print("\nCancelled.")
