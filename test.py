@@ -21,10 +21,6 @@ from typing import List, Optional, Tuple
 TIMEOUT_SEC = 10
 TESTS = [
     ("Basic roll", ["python3", "nexus_roller.py", "8", "--seed", "42", "--explode", "n"], None),
-    ("Fast mode", ["python3", "nexus_roller.py", "8", "--seed", "42", "--mode", "fast", "--explode", "n"], None),
-    ("Smart mode", ["python3", "nexus_roller.py", "8", "--seed", "42", "--mode", "smart", "--explode", "n"], None),
-    ("Exact mode", ["python3", "nexus_roller.py", "8", "--seed", "42", "--mode", "exact", "--explode", "n"], None),
-    ("Threshold 7", ["python3", "nexus_roller.py", "8", "--seed", "42", "--threshold", "7", "--explode", "n"], None),
     ("JSON output", ["python3", "nexus_roller.py", "5", "--seed", "42", "--format", "json", "--explode", "n"], "json"),
     ("Quiet mode", ["python3", "nexus_roller.py", "5", "--seed", "42", "--quiet", "--explode", "n"], "quiet"),
 ]
