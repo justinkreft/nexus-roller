@@ -131,6 +131,7 @@ class Result:
     used_exact_solver: bool    # True if exact solver finished; False if heuristic used (including timeout)
     timed_out: bool            # True if exact solver timed out and we fell back
     mode: str                  # Solver mode used: fast, smart, exact, strict
+    overfill: int              # Total wasted pips (sum of all successes - threshold * success count)
 
 
 # -----------------------------
@@ -501,6 +502,10 @@ def compute_result(
     max_bound = total_sum // THRESHOLD
     remainder_count = len(remainders)
 
+    # Compute overfill (wasted pips in successes)
+    success_sum = sum(sum(g) for g in successes)
+    overfill = success_sum - (len(successes) * THRESHOLD)
+
     # If we hit the theoretical boundary, it's optimal no matter what.
     verified_optimal = used_exact or (len(successes) == max_bound)
 
@@ -517,6 +522,7 @@ def compute_result(
         used_exact_solver=used_exact,
         timed_out=timed_out,
         mode=mode,
+        overfill=overfill,
     )
 
 
@@ -577,6 +583,7 @@ def format_report(title: str, result: Result, *, show_explosion_details: bool = 
     lines.append(f"  Total Dice: {color(len(result.dice_final_sorted), C.YELLOW)}")
     lines.append(f"  Sum of Dice: {color(result.total_sum, C.YELLOW)}")
     lines.append(f"  Max Success Boundary (floor(total/10)): {color(maxb, C.YELLOW)}")
+    lines.append(f"  Overfill (wasted pips): {color(result.overfill, C.CYAN)}")
 
     # Status
     if achieved == maxb:
