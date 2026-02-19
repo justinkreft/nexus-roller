@@ -206,15 +206,15 @@ def maximize_successes_heuristic(dice_sorted_desc: List[int], threshold: int = T
     dice = list(dice_sorted_desc)
     successes: List[List[int]] = []
 
-    auto_success_count = 0
+    auto_successes: List[int] = []
     others: List[int] = []
     for d in dice:
         if d >= threshold:
-            auto_success_count += 1
+            auto_successes.append(d)
         else:
             others.append(d)
-    for _ in range(auto_success_count):
-        successes.append([threshold])
+    for die in auto_successes:
+        successes.append([die])
 
     others.sort()
     i, j = 0, len(others) - 1
@@ -247,7 +247,8 @@ def maximize_successes_heuristic(dice_sorted_desc: List[int], threshold: int = T
             group.sort(reverse=True)
             successes.append(group)
         else:
-            remainders.append(anchor)
+            # Failed to form success - add all dice from failed group to remainders
+            remainders.extend(group)
             if l <= r:
                 remainders.extend(leftovers[l : r + 1])
             break
