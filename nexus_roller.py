@@ -721,6 +721,42 @@ def run_single_trial(
     return final_success_count
 
 
+def render_histogram(success_counts: List[int], width: int = 50) -> str:
+    """
+    Render ASCII histogram of success count distribution.
+    """
+    if not success_counts:
+        return ""
+
+    # Build distribution
+    distribution: Dict[int, int] = {}
+    for count in success_counts:
+        distribution[count] = distribution.get(count, 0) + 1
+
+    min_val = min(distribution.keys())
+    max_val = max(distribution.keys())
+    max_freq = max(distribution.values())
+
+    lines: List[str] = []
+    lines.append(color("Distribution Histogram:", C.BLUE + C.BOLD))
+
+    for val in range(min_val, max_val + 1):
+        freq = distribution.get(val, 0)
+        if max_freq > 0:
+            bar_len = int((freq / max_freq) * width)
+        else:
+            bar_len = 0
+
+        bar = "█" * bar_len
+        pct = (freq / len(success_counts)) * 100
+        lines.append(
+            f"  {color(f'{val:3d}', C.CYAN)}: {color(bar, C.GREEN)} "
+            f"{color(freq, C.YELLOW)} ({color(f'{pct:5.2f}%', C.GRAY)})"
+        )
+
+    return "\n".join(lines)
+
+
 def run_simulation(
     *,
     n: int,
@@ -733,6 +769,7 @@ def run_simulation(
     output_format: str,
     quiet: bool,
     target: Optional[int] = None,
+    show_hist: bool = False,
 ) -> int:
     """
     Run Monte Carlo simulation with N trials.
@@ -808,6 +845,10 @@ def run_simulation(
             print(f"  Target: {color(f'≥ {target} successes', C.CYAN)}")
             print(f"  Probability: {color(f'{target_prob:.4f}', C.GREEN + C.BOLD)} ({color(f'{target_prob * 100:.2f}%', C.GREEN)})")
             print(f"  Trials met: {color(f'{target_count}/{num_trials}', C.YELLOW)}")
+
+        if show_hist:
+            print()
+            print(render_histogram(success_counts))
 
     return 0
 
@@ -950,6 +991,11 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         metavar="K",
         help="calculate probability of achieving >= K successes (requires --simulate)"
     )
+    p.add_argument(
+        "--hist",
+        action="store_true",
+        help="show ASCII histogram of success distribution (requires --simulate, pretty mode only)"
+    )
     return p.parse_args(argv)
 
 
@@ -985,6 +1031,12 @@ def main(argv: List[str]) -> int:
             return 2
         if args.target < 0:
             print("Target must be >= 0.", file=sys.stderr)
+            return 2
+
+    # Validate --hist (requires --simulate)
+    if args.hist:
+        if args.simulate is None:
+            print("--hist requires --simulate.", file=sys.stderr)
             return 2
 
     # Simulation mode validation and dispatch
@@ -1023,7 +1075,8 @@ def main(argv: List[str]) -> int:
                 threshold=threshold,
                 output_format=args.format,
                 quiet=args.quiet,
-                target=args.target
+                target=args.target,
+                show_hist=args.hist
             )
         except KeyboardInterrupt:
             print("\nCancelled.")
