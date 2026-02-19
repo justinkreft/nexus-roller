@@ -343,25 +343,27 @@ def _sum_counts(state: Tuple[int, ...]) -> int:
     return sum((i + 1) * state[i] for i in range(10))
 
 
-def _generate_candidate_groups() -> List[Tuple[int, ...]]:
+@lru_cache(maxsize=16)
+def _generate_candidate_groups(threshold: int = THRESHOLD) -> Tuple[Tuple[int, ...], ...]:
     """
     Generate all multiset count-tuples over faces 1..10 such that:
-      THRESHOLD <= sum(group) <= 19
+      threshold <= sum(group) <= (2*threshold - 1)
 
-    Keeping sum <= 19 is safe for max-count packing: burning >= 20 pips inside one success
+    Upper bound ensures we don't waste pips: burning >= 2*threshold pips inside one success
     can never increase the number of successes.
     """
     results: List[Tuple[int, ...]] = []
     curr = [0] * 10
+    max_sum = 2 * threshold - 1
 
     def rec(face: int, running_sum: int):
-        if running_sum >= THRESHOLD:
+        if running_sum >= threshold:
             results.append(tuple(curr))
-        if running_sum >= 19 or face > 10:
+        if running_sum >= max_sum or face > 10:
             return
 
         val = face
-        max_k = (19 - running_sum) // val
+        max_k = (max_sum - running_sum) // val
         orig = curr[face - 1]
         for k in range(0, max_k + 1):
             curr[face - 1] = orig + k
@@ -372,16 +374,14 @@ def _generate_candidate_groups() -> List[Tuple[int, ...]]:
     results = [g for g in results if any(g)]
     # Order: tighter sums first, then fewer dice (helps pruning)
     results.sort(key=lambda g: (_sum_counts(g), sum(g)))
-    return results
-
-
-CANDIDATE_GROUPS = _generate_candidate_groups()
+    return tuple(results)  # Return tuple for hashability
 
 
 def maximize_successes_exact(
     dice_sorted_desc: List[int],
     *,
     timeout_sec: float,
+    threshold: int = THRESHOLD,
 ) -> Tuple[List[List[int]], List[int]]:
     """
     Exact maximum via recursion + memo on counts, with a hard timeout.
@@ -390,6 +390,7 @@ def maximize_successes_exact(
     """
     initial = _to_counts(dice_sorted_desc)
     start = time.monotonic()
+    candidate_groups = _generate_candidate_groups(threshold)
 
     @lru_cache(maxsize=None)
     def solve(state: Tuple[int, ...]) -> Tuple[int, Optional[Tuple[int, ...]]]:
@@ -397,17 +398,17 @@ def maximize_successes_exact(
             raise TimeoutError
 
         total = _sum_counts(state)
-        if total < THRESHOLD:
+        if total < threshold:
             return 0, None
 
-        ub = total // THRESHOLD
+        ub = total // threshold
         if ub == 0:
             return 0, None
 
         best = 0
         best_group: Optional[Tuple[int, ...]] = None
 
-        for group in CANDIDATE_GROUPS:
+        for group in candidate_groups:
             if not _can_apply(state, group):
                 continue
 
@@ -415,7 +416,7 @@ def maximize_successes_exact(
             next_sum = _sum_counts(next_state)
 
             # bound prune
-            if 1 + (next_sum // THRESHOLD) <= best:
+            if 1 + (next_sum // threshold) <= best:
                 continue
 
             sub_best, _ = solve(next_state)
@@ -447,6 +448,7 @@ def maximize_successes(
     *,
     timeout_sec: float,
     mode: str = "exact",
+    threshold: int = THRESHOLD,
 ) -> Tuple[List[List[int]], List[int], bool, bool]:
     """
     Returns (successes, remainders, used_exact_solver, timed_out)
@@ -458,29 +460,29 @@ def maximize_successes(
     - strict: exact solver only, no fallback
     """
     if mode == "fast":
-        s, r = maximize_successes_heuristic(dice_sorted_desc)
+        s, r = maximize_successes_heuristic(dice_sorted_desc, threshold=threshold)
         return s, r, False, False
 
     elif mode == "smart":
-        s, r = maximize_successes_heuristic(dice_sorted_desc)
-        s, r = maximize_successes_repair(s, r)
+        s, r = maximize_successes_heuristic(dice_sorted_desc, threshold=threshold)
+        s, r = maximize_successes_repair(s, r, threshold=threshold)
         return s, r, False, False
 
     elif mode == "strict":
         # Exact only, no timeout fallback
-        s, r = maximize_successes_exact(dice_sorted_desc, timeout_sec=timeout_sec)
+        s, r = maximize_successes_exact(dice_sorted_desc, timeout_sec=timeout_sec, threshold=threshold)
         return s, r, True, False
 
     else:  # mode == "exact" (default)
         if len(dice_sorted_desc) > MAX_EXACT_DICE:
-            s, r = maximize_successes_heuristic(dice_sorted_desc)
+            s, r = maximize_successes_heuristic(dice_sorted_desc, threshold=threshold)
             return s, r, False, False
 
         try:
-            s, r = maximize_successes_exact(dice_sorted_desc, timeout_sec=timeout_sec)
+            s, r = maximize_successes_exact(dice_sorted_desc, timeout_sec=timeout_sec, threshold=threshold)
             return s, r, True, False
         except TimeoutError:
-            s, r = maximize_successes_heuristic(dice_sorted_desc)
+            s, r = maximize_successes_heuristic(dice_sorted_desc, threshold=threshold)
             return s, r, False, True
 
 
@@ -491,20 +493,21 @@ def compute_result(
     explosion_rolls: Optional[List[int]] = None,
     timeout_sec: float,
     mode: str = "exact",
+    threshold: int = THRESHOLD,
 ) -> Result:
     explosion_rolls = explosion_rolls or []
 
     successes, remainders, used_exact, timed_out = maximize_successes(
-        dice_pool_sorted_desc, timeout_sec=timeout_sec, mode=mode
+        dice_pool_sorted_desc, timeout_sec=timeout_sec, mode=mode, threshold=threshold
     )
 
     total_sum = sum(dice_pool_sorted_desc)
-    max_bound = total_sum // THRESHOLD
+    max_bound = total_sum // threshold
     remainder_count = len(remainders)
 
     # Compute overfill (wasted pips in successes)
     success_sum = sum(sum(g) for g in successes)
-    overfill = success_sum - (len(successes) * THRESHOLD)
+    overfill = success_sum - (len(successes) * threshold)
 
     # If we hit the theoretical boundary, it's optimal no matter what.
     verified_optimal = used_exact or (len(successes) == max_bound)
@@ -666,6 +669,7 @@ def run_once(
     mode: str = "exact",
     explode_mode: str = "ask",
     dice_injection: Optional[List[int]] = None,
+    threshold: int = THRESHOLD,
 ) -> int:
     rng = random.Random(seed)
 
@@ -681,7 +685,7 @@ def run_once(
     initial_sorted = sorted(initial, reverse=True)
 
     # Pre-explosion report
-    pre = compute_result(initial_sorted, exploded=False, timeout_sec=timeout_sec, mode=mode)
+    pre = compute_result(initial_sorted, exploded=False, timeout_sec=timeout_sec, mode=mode, threshold=threshold)
     print(format_report("nexus_roller — PRE-EXPLOSION", pre, show_explosion_details=False))
 
     # Prompt AFTER displaying pre-explosion results
@@ -707,6 +711,7 @@ def run_once(
                 explosion_rolls=explosion_rolls,
                 timeout_sec=timeout_sec,
                 mode=mode,
+                threshold=threshold,
             )
             print(format_report("nexus_roller — POST-EXPLOSION", post, show_explosion_details=True))
 
