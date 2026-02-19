@@ -109,6 +109,71 @@ Histogram:
 
 ---
 
+## Algorithm Overview
+
+### The Problem
+Given N d10 dice, group them to maximize the number of success groups where each group's sum >= threshold (default 10).
+
+### Three Solver Strategies
+
+**Fast Mode (Heuristic)**
+- Three-phase greedy algorithm:
+  1. Extract dice >= threshold as single-die successes
+  2. Pair smallest + largest dice
+  3. Group remaining dice starting from largest
+- O(n log n) complexity
+- Not optimal but very fast
+- Good for large pools and simulation
+
+**Smart Mode (Heuristic + Repair)**
+- Runs fast heuristic
+- Then applies local optimization:
+  1. Extract smallest die from each multi-die success (if valid)
+  2. Try to build new successes from enlarged remainder pool
+  3. Keep improvement if success count increases
+- Can escape some heuristic local maxima
+- Still O(n log n), just 2x the heuristic runtime
+
+**Exact Mode (Branch-and-Bound)**
+- Provably optimal via exhaustive search with pruning
+- Uses multiset representation to reduce state space
+- Key insight: No optimal solution uses >= 2*threshold pips in one success
+  - Better to split into two successes
+  - Limits candidate groups to threshold <= sum <= 2*threshold-1
+- Memoizes all states for instant lookup
+- Timeout protection (0.75s default) falls back to heuristic
+- Practical for pools up to ~250 dice
+
+**Strict Mode**
+- Exact solver without timeout fallback
+- May run indefinitely on complex pools
+- Use only when optimality is critical
+
+### Why Multiple Modes?
+- **Speed vs optimality tradeoff**: Exact is slower but guaranteed optimal
+- **Simulation needs speed**: 10,000 trials with exact solver would be impractical
+- **Auto-default to fast**: Simulation mode uses fast unless --mode explicitly set
+- **Progressive enhancement**: Start fast, use smart if close to ceiling, use exact when certainty matters
+
+---
+
+## Testing
+
+Run unit tests:
+    python3 test_nexus_roller.py
+
+Run smoke tests:
+    python3 test.py
+
+Unit tests cover:
+- Solver algorithms (heuristic, exact, repair)
+- Helper functions (count conversion, candidate generation)
+- Property invariants (valid successes, dice conservation)
+- Edge cases (empty pool, threshold boundaries)
+- Regression tests (known bugs)
+
+---
+
 ## Version History
 
 See CHANGELOG.md
