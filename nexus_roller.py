@@ -657,6 +657,7 @@ def run_once(
     seed: Optional[int],
     timeout_sec: float,
     mode: str = "exact",
+    explode_mode: str = "ask",
 ) -> int:
     rng = random.Random(seed)
 
@@ -674,7 +675,13 @@ def run_once(
     tens = initial_sorted.count(10)
     if tens > 0:
         print()
-        explode = ask_yes_no(color(f"Natural 10s detected: {tens}. Explode? (y/n) ", C.MAGENTA + C.BOLD))
+        if explode_mode == "ask":
+            explode = ask_yes_no(color(f"Natural 10s detected: {tens}. Explode? (y/n) ", C.MAGENTA + C.BOLD))
+        elif explode_mode == "y":
+            explode = True
+        else:  # explode_mode == "n"
+            explode = False
+
         if explode:
             explosion_rolls = resolve_explosions(initial_sorted, rng)
             final_pool = list(initial_sorted)
@@ -706,6 +713,12 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         default="exact",
         help="solver mode: fast (heuristic), smart (heuristic+repair), exact (exact+fallback), strict (exact only)"
     )
+    p.add_argument(
+        "--explode",
+        choices=["ask", "y", "n"],
+        default="ask",
+        help="explosion control: ask (interactive), y (always explode), n (never explode)"
+    )
     return p.parse_args(argv)
 
 
@@ -726,7 +739,7 @@ def main(argv: List[str]) -> int:
         return 2
 
     try:
-        return run_once(n=n, seed=args.seed, timeout_sec=timeout_sec, mode=args.mode)
+        return run_once(n=n, seed=args.seed, timeout_sec=timeout_sec, mode=args.mode, explode_mode=args.explode)
     except KeyboardInterrupt:
         print("\nCancelled.")
         return 130
