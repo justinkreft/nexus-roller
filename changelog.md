@@ -45,7 +45,7 @@ Versioning follows a pragmatic semantic approach for CLI evolution.
 
 ---
 
-## [1.2] - Solver Modes & Repair
+## [1.2] - 2026-02-18 - Solver Modes & Repair
 
 ### Added
 - `--mode {fast, smart, exact, strict}`

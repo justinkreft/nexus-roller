@@ -37,8 +37,14 @@ Roll 8 dice:
 Roll with explosions always on:
     python3 nexus_roller.py 8 --explode y
 
+Never explode (non-interactive):
+    python3 nexus_roller.py 8 --explode n
+
 Use deterministic seed:
     python3 nexus_roller.py 8 --seed 42
+
+Inject specific dice values:
+    python3 nexus_roller.py --dice "10,9,5,3,2,1"
 
 ---
 
