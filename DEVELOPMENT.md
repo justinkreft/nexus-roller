@@ -46,15 +46,27 @@ Project-specific technical rules for nexus_roller development.
 
 ## Testing Protocol
 
-**Current scale (single file, <1000 LOC):**
-- Test the feature you're adding
-- Try it with and without explosions
-- Check one edge case
-- Trust your judgment
+**After implementing a feature:**
+
+1. **Run smoke tests:** `python3 test.py`
+2. **Test one targeted edge case** - Pick the boundary most likely to expose bugs in the new code:
+   - New parameter added? Test extreme/boundary values (threshold=1, n=0)
+   - New solver mode? Test with empty pool or ceiling case
+   - New output format? Test with unusual data
+   - Refactored logic? Test the case that stresses the changed code path
+3. **If bug found:** Fix it, add to smoke tests if critical, repeat
+4. **Commit**
+
+**Don't:**
+- Run exhaustive edge case exploration
+- Test stdlib functions (json.dumps, etc.)
+- Validate algorithms already verified in code review
+- Manually compare output between modes unless testing comparison logic
+
+**Focus:** One well-chosen edge case catches more bugs than ten random tests.
 
 **When the project grows (multiple files, external dependencies, packaging):**
-- Formal test checklist activates
-- Add automated tests
+- Add automated unit tests
 - Consider CI/CD
 
 ## What "Done" Means
