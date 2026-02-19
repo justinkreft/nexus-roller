@@ -130,6 +130,7 @@ class Result:
     verified_optimal: bool     # True if exact solver finished OR boundary reached
     used_exact_solver: bool    # True if exact solver finished; False if heuristic used (including timeout)
     timed_out: bool            # True if exact solver timed out and we fell back
+    mode: str                  # Solver mode used: fast, smart, exact, strict
 
 
 # -----------------------------
@@ -216,6 +217,100 @@ def maximize_successes_heuristic(dice_sorted_desc: List[int], threshold: int = T
     successes.sort(key=lambda g: (len(g), sum(g), g), reverse=True)
     remainders.sort(reverse=True)
     return successes, remainders
+
+
+# -----------------------------
+# Repair pass (local optimization)
+# -----------------------------
+def maximize_successes_repair(
+    initial_successes: List[List[int]],
+    initial_remainders: List[int],
+    threshold: int = THRESHOLD
+) -> Tuple[List[List[int]], List[int]]:
+    """
+    Attempt to improve solution by local die rearrangement.
+
+    Strategy:
+    1. Extract smallest die from each success group (if group still valid without it)
+    2. Try to form new successes from enlarged remainder pool
+    3. Keep improvement if it increases success count
+    """
+    if not initial_remainders:
+        # Nothing in remainder pool, can't improve
+        return initial_successes, initial_remainders
+
+    successes = [list(g) for g in initial_successes]  # deep copy
+    remainders = list(initial_remainders)
+
+    # Try to extract dice from successes
+    extracted: List[int] = []
+    for group in successes:
+        if len(group) <= 1:
+            continue  # Can't extract from single-die group
+        group_sorted = sorted(group)
+        smallest = group_sorted[0]
+        remaining_sum = sum(group) - smallest
+
+        if remaining_sum >= threshold:
+            # Can safely extract this die
+            group.remove(smallest)
+            extracted.append(smallest)
+
+    # Add extracted dice to remainder pool
+    remainders.extend(extracted)
+    remainders.sort(reverse=True)
+
+    # Try to build new successes from enlarged remainder pool
+    # Use greedy pairing like heuristic
+    remainders.sort()
+    i, j = 0, len(remainders) - 1
+    new_successes: List[List[int]] = []
+    leftovers: List[int] = []
+
+    while i < j:
+        if remainders[i] + remainders[j] >= threshold:
+            new_successes.append([remainders[j], remainders[i]])
+            i += 1
+            j -= 1
+        else:
+            leftovers.append(remainders[i])
+            i += 1
+    if i == j:
+        leftovers.append(remainders[i])
+
+    # Try greedy grouping on leftovers
+    leftovers.sort()
+    l, r = 0, len(leftovers) - 1
+    final_remainders: List[int] = []
+
+    while l <= r:
+        anchor = leftovers[r]
+        r -= 1
+        group = [anchor]
+        s = anchor
+        while l <= r and s < threshold:
+            group.append(leftovers[l])
+            s += leftovers[l]
+            l += 1
+        if s >= threshold:
+            group.sort(reverse=True)
+            new_successes.append(group)
+        else:
+            final_remainders.append(anchor)
+            if l <= r:
+                final_remainders.extend(leftovers[l : r + 1])
+            break
+
+    # Combine original (modified) successes with new successes
+    all_successes = successes + new_successes
+    all_successes.sort(key=lambda g: (len(g), sum(g), g), reverse=True)
+    final_remainders.sort(reverse=True)
+
+    # Only accept if we improved success count
+    if len(all_successes) > len(initial_successes):
+        return all_successes, final_remainders
+    else:
+        return initial_successes, initial_remainders
 
 
 # -----------------------------
@@ -350,20 +445,42 @@ def maximize_successes(
     dice_sorted_desc: List[int],
     *,
     timeout_sec: float,
+    mode: str = "exact",
 ) -> Tuple[List[List[int]], List[int], bool, bool]:
     """
     Returns (successes, remainders, used_exact_solver, timed_out)
+
+    Modes:
+    - fast: heuristic only
+    - smart: heuristic + repair pass
+    - exact: exact solver with timeout fallback (default)
+    - strict: exact solver only, no fallback
     """
-    if len(dice_sorted_desc) > MAX_EXACT_DICE:
+    if mode == "fast":
         s, r = maximize_successes_heuristic(dice_sorted_desc)
         return s, r, False, False
 
-    try:
+    elif mode == "smart":
+        s, r = maximize_successes_heuristic(dice_sorted_desc)
+        s, r = maximize_successes_repair(s, r)
+        return s, r, False, False
+
+    elif mode == "strict":
+        # Exact only, no timeout fallback
         s, r = maximize_successes_exact(dice_sorted_desc, timeout_sec=timeout_sec)
         return s, r, True, False
-    except TimeoutError:
-        s, r = maximize_successes_heuristic(dice_sorted_desc)
-        return s, r, False, True
+
+    else:  # mode == "exact" (default)
+        if len(dice_sorted_desc) > MAX_EXACT_DICE:
+            s, r = maximize_successes_heuristic(dice_sorted_desc)
+            return s, r, False, False
+
+        try:
+            s, r = maximize_successes_exact(dice_sorted_desc, timeout_sec=timeout_sec)
+            return s, r, True, False
+        except TimeoutError:
+            s, r = maximize_successes_heuristic(dice_sorted_desc)
+            return s, r, False, True
 
 
 def compute_result(
@@ -372,11 +489,12 @@ def compute_result(
     exploded: bool,
     explosion_rolls: Optional[List[int]] = None,
     timeout_sec: float,
+    mode: str = "exact",
 ) -> Result:
     explosion_rolls = explosion_rolls or []
 
     successes, remainders, used_exact, timed_out = maximize_successes(
-        dice_pool_sorted_desc, timeout_sec=timeout_sec
+        dice_pool_sorted_desc, timeout_sec=timeout_sec, mode=mode
     )
 
     total_sum = sum(dice_pool_sorted_desc)
@@ -398,6 +516,7 @@ def compute_result(
         verified_optimal=verified_optimal,
         used_exact_solver=used_exact,
         timed_out=timed_out,
+        mode=mode,
     )
 
 
@@ -417,12 +536,19 @@ def format_report(title: str, result: Result, *, show_explosion_details: bool = 
     lines.append(boom)
 
     # Solver note
-    if result.used_exact_solver:
-        lines.append(color("✓ Exact solver: finished", C.GREEN))
-    elif result.timed_out:
-        lines.append(color("⏱ Exact solver: timed out → heuristic fallback", C.MAGENTA + C.BOLD))
-    else:
-        lines.append(color("ⓘ Heuristic solver (pool too large for exact)", C.MAGENTA))
+    if result.mode == "fast":
+        lines.append(color("⚡ Fast mode: heuristic solver", C.CYAN))
+    elif result.mode == "smart":
+        lines.append(color("🔧 Smart mode: heuristic + repair pass", C.CYAN))
+    elif result.mode == "strict":
+        lines.append(color("✓ Strict mode: exact solver", C.GREEN))
+    elif result.mode == "exact":
+        if result.used_exact_solver:
+            lines.append(color("✓ Exact solver: finished", C.GREEN))
+        elif result.timed_out:
+            lines.append(color("⏱ Exact solver: timed out → heuristic fallback", C.MAGENTA + C.BOLD))
+        else:
+            lines.append(color("ⓘ Exact mode: pool too large, using heuristic", C.MAGENTA))
     lines.append("")
 
     # Dice pool
@@ -530,6 +656,7 @@ def run_once(
     n: Optional[int],
     seed: Optional[int],
     timeout_sec: float,
+    mode: str = "exact",
 ) -> int:
     rng = random.Random(seed)
 
@@ -540,7 +667,7 @@ def run_once(
     initial_sorted = sorted(initial, reverse=True)
 
     # Pre-explosion report
-    pre = compute_result(initial_sorted, exploded=False, timeout_sec=timeout_sec)
+    pre = compute_result(initial_sorted, exploded=False, timeout_sec=timeout_sec, mode=mode)
     print(format_report("nexus_roller — PRE-EXPLOSION", pre, show_explosion_details=False))
 
     # Prompt AFTER displaying pre-explosion results
@@ -559,6 +686,7 @@ def run_once(
                 exploded=True,
                 explosion_rolls=explosion_rolls,
                 timeout_sec=timeout_sec,
+                mode=mode,
             )
             print(format_report("nexus_roller — POST-EXPLOSION", post, show_explosion_details=True))
 
@@ -572,6 +700,12 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
     p.add_argument("--seed", type=int, default=None, help="RNG seed for deterministic rolls")
     p.add_argument("--timeout", type=float, default=DEFAULT_EXACT_TIMEOUT_SEC, help="exact solver timeout in seconds")
     p.add_argument("--no-color", action="store_true", help="disable ANSI color output")
+    p.add_argument(
+        "--mode",
+        choices=["fast", "smart", "exact", "strict"],
+        default="exact",
+        help="solver mode: fast (heuristic), smart (heuristic+repair), exact (exact+fallback), strict (exact only)"
+    )
     return p.parse_args(argv)
 
 
@@ -592,7 +726,7 @@ def main(argv: List[str]) -> int:
         return 2
 
     try:
-        return run_once(n=n, seed=args.seed, timeout_sec=timeout_sec)
+        return run_once(n=n, seed=args.seed, timeout_sec=timeout_sec, mode=args.mode)
     except KeyboardInterrupt:
         print("\nCancelled.")
         return 130
