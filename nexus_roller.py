@@ -672,6 +672,126 @@ def ask_int(prompt: str, *, min_value: int = 1, max_value: int = 10_000) -> int:
 # -----------------------------
 # Main flow
 # -----------------------------
+def run_single_trial(
+    *,
+    n: int,
+    rng: random.Random,
+    timeout_sec: float,
+    mode: str,
+    explode: bool,
+    threshold: int,
+) -> int:
+    """
+    Run a single trial and return the final success count.
+
+    Used by both run_once() and run_simulation().
+    """
+    initial = roll_d10(n, rng)
+    initial_sorted = sorted(initial, reverse=True)
+
+    # Pre-explosion result
+    pre_result = compute_result(
+        initial_sorted,
+        exploded=False,
+        timeout_sec=timeout_sec,
+        mode=mode,
+        threshold=threshold
+    )
+
+    # Handle explosion if enabled
+    final_success_count = len(pre_result.successes)
+    tens = initial_sorted.count(10)
+
+    if tens > 0 and explode:
+        explosion_rolls = resolve_explosions(initial_sorted, rng)
+        final_pool = list(initial_sorted)
+        final_pool.extend(explosion_rolls)
+        final_sorted = sorted(final_pool, reverse=True)
+
+        post_result = compute_result(
+            final_sorted,
+            exploded=True,
+            explosion_rolls=explosion_rolls,
+            timeout_sec=timeout_sec,
+            mode=mode,
+            threshold=threshold
+        )
+        final_success_count = len(post_result.successes)
+
+    return final_success_count
+
+
+def run_simulation(
+    *,
+    n: int,
+    num_trials: int,
+    seed: Optional[int],
+    timeout_sec: float,
+    mode: str,
+    explode: bool,
+    threshold: int,
+    output_format: str,
+    quiet: bool,
+) -> int:
+    """
+    Run Monte Carlo simulation with N trials.
+
+    Returns distribution of success counts across all trials.
+    """
+    rng = random.Random(seed)
+    success_counts: List[int] = []
+
+    for _ in range(num_trials):
+        count = run_single_trial(
+            n=n,
+            rng=rng,
+            timeout_sec=timeout_sec,
+            mode=mode,
+            explode=explode,
+            threshold=threshold
+        )
+        success_counts.append(count)
+
+    # Output results
+    if output_format == "json":
+        distribution = {}
+        for count in success_counts:
+            distribution[count] = distribution.get(count, 0) + 1
+
+        output = {
+            "simulation": {
+                "trials": num_trials,
+                "dice_count": n,
+                "threshold": threshold,
+                "explode": explode,
+                "mode": mode,
+                "distribution": distribution,
+            }
+        }
+        print(json.dumps(output, indent=2))
+    elif quiet:
+        mean_successes = sum(success_counts) / len(success_counts)
+        print(f"Trials: {num_trials}")
+        print(f"Mean successes: {mean_successes:.2f}")
+    else:
+        # Pretty mode - basic summary for now
+        mean_successes = sum(success_counts) / len(success_counts)
+        min_successes = min(success_counts)
+        max_successes = max(success_counts)
+
+        print(box(color("Simulation Results", C.BOLD + C.CYAN)))
+        print(f"  Trials: {color(num_trials, C.YELLOW)}")
+        print(f"  Dice per trial: {color(n, C.YELLOW)}")
+        print(f"  Threshold: {color(threshold, C.CYAN)}")
+        print(f"  Explosions: {color('ON' if explode else 'OFF', C.MAGENTA if explode else C.GRAY)}")
+        print(f"  Mode: {color(mode, C.CYAN)}")
+        print()
+        print(f"  Mean successes: {color(f'{mean_successes:.2f}', C.GREEN + C.BOLD)}")
+        print(f"  Range: {color(min_successes, C.YELLOW)} - {color(max_successes, C.YELLOW)}")
+
+    return 0
+
+
 def run_once(
     *,
     n: Optional[int],
@@ -796,6 +916,13 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         action="store_true",
         help="compact output (only final results)"
     )
+    p.add_argument(
+        "--simulate",
+        type=int,
+        default=None,
+        metavar="N",
+        help="run N Monte Carlo simulation trials instead of single roll"
+    )
     return p.parse_args(argv)
 
 
@@ -824,6 +951,48 @@ def main(argv: List[str]) -> int:
         print("Threshold must be <= 100.", file=sys.stderr)
         return 2
 
+    # Simulation mode validation and dispatch
+    if args.simulate is not None:
+        if args.simulate <= 0:
+            print("Simulation trials must be > 0.", file=sys.stderr)
+            return 2
+
+        if args.explode == "ask":
+            print("Simulation mode requires --explode to be 'y' or 'n' (not 'ask').", file=sys.stderr)
+            return 2
+
+        if args.dice:
+            print("Simulation mode does not support --dice injection.", file=sys.stderr)
+            return 2
+
+        if n is None:
+            print("Simulation mode requires dice count to be specified.", file=sys.stderr)
+            return 2
+
+        # Default to fast mode for simulation (unless explicitly overridden)
+        mode = args.mode
+        if mode == "exact" and "--mode" not in argv:
+            mode = "fast"
+
+        explode = (args.explode == "y")
+
+        try:
+            return run_simulation(
+                n=n,
+                num_trials=args.simulate,
+                seed=args.seed,
+                timeout_sec=timeout_sec,
+                mode=mode,
+                explode=explode,
+                threshold=threshold,
+                output_format=args.format,
+                quiet=args.quiet
+            )
+        except KeyboardInterrupt:
+            print("\nCancelled.")
+            return 130
+
+    # Single roll mode
     # Parse --dice injection if provided
     dice_injection: Optional[List[int]] = None
     if args.dice:
