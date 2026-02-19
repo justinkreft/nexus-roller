@@ -7,7 +7,7 @@ Versioning follows a pragmatic semantic approach for CLI evolution.
 
 ---
 
-## [1.4] - Probability Engine
+## [1.4] - 2026-02-19 - Probability Engine
 
 ### Added
 - `--simulate N` Monte Carlo simulation mode
