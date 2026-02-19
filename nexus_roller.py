@@ -732,11 +732,13 @@ def run_simulation(
     threshold: int,
     output_format: str,
     quiet: bool,
+    target: Optional[int] = None,
 ) -> int:
     """
     Run Monte Carlo simulation with N trials.
 
     Returns distribution of success counts across all trials.
+    If target is specified, also calculates P(successes >= target).
     """
     rng = random.Random(seed)
     success_counts: List[int] = []
@@ -751,6 +753,13 @@ def run_simulation(
             threshold=threshold
         )
         success_counts.append(count)
+
+    # Calculate target probability if specified
+    target_prob: Optional[float] = None
+    target_count: Optional[int] = None
+    if target is not None:
+        target_count = sum(1 for count in success_counts if count >= target)
+        target_prob = target_count / num_trials
 
     # Output results
     if output_format == "json":
@@ -768,11 +777,17 @@ def run_simulation(
                 "distribution": distribution,
             }
         }
+        if target is not None:
+            output["simulation"]["target"] = target
+            output["simulation"]["target_probability"] = target_prob
+            output["simulation"]["target_count"] = target_count
         print(json.dumps(output, indent=2))
     elif quiet:
         mean_successes = sum(success_counts) / len(success_counts)
         print(f"Trials: {num_trials}")
         print(f"Mean successes: {mean_successes:.2f}")
+        if target is not None:
+            print(f"P(successes >= {target}): {target_prob:.4f}")
     else:
         # Pretty mode - basic summary for now
         mean_successes = sum(success_counts) / len(success_counts)
@@ -788,6 +803,11 @@ def run_simulation(
         print()
         print(f"  Mean successes: {color(f'{mean_successes:.2f}', C.GREEN + C.BOLD)}")
         print(f"  Range: {color(min_successes, C.YELLOW)} - {color(max_successes, C.YELLOW)}")
+        if target is not None:
+            print()
+            print(f"  Target: {color(f'≥ {target} successes', C.CYAN)}")
+            print(f"  Probability: {color(f'{target_prob:.4f}', C.GREEN + C.BOLD)} ({color(f'{target_prob * 100:.2f}%', C.GREEN)})")
+            print(f"  Trials met: {color(f'{target_count}/{num_trials}', C.YELLOW)}")
 
     return 0
 
@@ -923,6 +943,13 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
         metavar="N",
         help="run N Monte Carlo simulation trials instead of single roll"
     )
+    p.add_argument(
+        "--target",
+        type=int,
+        default=None,
+        metavar="K",
+        help="calculate probability of achieving >= K successes (requires --simulate)"
+    )
     return p.parse_args(argv)
 
 
@@ -950,6 +977,15 @@ def main(argv: List[str]) -> int:
     if threshold > 100:
         print("Threshold must be <= 100.", file=sys.stderr)
         return 2
+
+    # Validate --target (requires --simulate)
+    if args.target is not None:
+        if args.simulate is None:
+            print("--target requires --simulate.", file=sys.stderr)
+            return 2
+        if args.target < 0:
+            print("Target must be >= 0.", file=sys.stderr)
+            return 2
 
     # Simulation mode validation and dispatch
     if args.simulate is not None:
@@ -986,7 +1022,8 @@ def main(argv: List[str]) -> int:
                 explode=explode,
                 threshold=threshold,
                 output_format=args.format,
-                quiet=args.quiet
+                quiet=args.quiet,
+                target=args.target
             )
         except KeyboardInterrupt:
             print("\nCancelled.")
