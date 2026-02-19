@@ -26,7 +26,7 @@ Versioning follows a pragmatic semantic approach for CLI evolution.
 
 ---
 
-## [1.3] - Automation & Threshold Generalization
+## [1.3] - 2026-02-18 - Automation & Threshold Generalization
 
 ### Added
 - `--threshold INT` (configurable success threshold)

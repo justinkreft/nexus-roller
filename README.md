@@ -66,15 +66,20 @@ Descriptions:
 
 ## Threshold Customization
 
-Example:
+Set custom success threshold (default: 10):
     python3 nexus_roller.py 8 --threshold 12
+    python3 nexus_roller.py --dice "5,4,3,2,1" --threshold 5
 
 ---
 
 ## JSON Output
 
-Example:
+Structured JSON output for scripting:
     python3 nexus_roller.py 8 --format json
+    python3 nexus_roller.py 10 --format json --explode y
+
+Compact output mode:
+    python3 nexus_roller.py 8 --quiet
 
 ---
 
