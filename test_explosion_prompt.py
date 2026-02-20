@@ -18,7 +18,7 @@ async def test_explosion_buttons():
         dice_input = app.query_one("#dice_input")
         mode_select = app.query_one("#mode_select")
         explode_select = app.query_one("#explode_select")
-        explosion_buttons = app.query_one("#explosion_decision")
+        explosion_buttons = app.query_one("#explosion_buttons_container")
 
         # Configure for ask mode
         dice_input.value = "20"  # More dice = better chance of 10s

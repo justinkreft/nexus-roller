@@ -17,12 +17,20 @@ from .simulation import compute_result
 from .formatters import color, C
 
 
-class ResultDisplay(Static):
+class ResultDisplay(Container):
     """Widget to display dice roll results."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.border_title = "Results"
+
+    def compose(self) -> ComposeResult:
+        """Create child widgets."""
+        yield Static("Ready to roll!\n\nEnter dice count and press Roll.", id="result_text")
+        # Explosion decision buttons (hidden by default)
+        with Horizontal(id="explosion_buttons_container"):
+            yield Button("🔥 YES, EXPLODE!", variant="success", id="explode_yes_button")
+            yield Button("❌ No, Skip", variant="default", id="explode_no_button")
 
 
 class ControlPanel(Container):
@@ -59,12 +67,6 @@ class ControlPanel(Container):
         with Horizontal(classes="buttons"):
             yield Button("Roll Dice", variant="primary", id="roll_button")
             yield Button("Clear", variant="default", id="clear_button")
-
-        # Explosion decision buttons (hidden by default)
-        with Horizontal(classes="explosion_buttons", id="explosion_decision"):
-            yield Static("[bold yellow]Explode natural 10s?[/]", id="explosion_prompt")
-            yield Button("Yes, Explode!", variant="success", id="explode_yes_button")
-            yield Button("No, Skip", variant="default", id="explode_no_button")
 
 
 class NexusRollerApp(App):
@@ -117,18 +119,25 @@ class NexusRollerApp(App):
         margin-right: 1;
     }
 
-    #explosion_decision {
-        display: none;
-        margin-top: 1;
+    #result_text {
         height: auto;
     }
 
-    #explosion_decision.visible {
+    #explosion_buttons_container {
+        display: none;
+        height: auto;
+        margin-top: 1;
+        padding: 1;
+        background: $panel;
+        border: solid $warning;
+    }
+
+    #explosion_buttons_container.visible {
         display: block;
     }
 
-    #explosion_prompt {
-        margin-right: 1;
+    #explosion_buttons_container Button {
+        width: 1fr;
     }
     """
 
@@ -150,7 +159,7 @@ class NexusRollerApp(App):
 
         with Horizontal(id="main_container"):
             yield ControlPanel(id="control_panel")
-            yield ResultDisplay("Ready to roll!\n\nEnter dice count and press Roll.", id="result_display")
+            yield ResultDisplay(id="result_display")
 
         yield Footer()
 
@@ -179,10 +188,10 @@ class NexusRollerApp(App):
 
     def clear_results(self) -> None:
         """Clear the result display."""
-        result_display = self.query_one("#result_display", ResultDisplay)
-        result_display.update("Ready to roll!\n\nEnter dice count and press Roll.")
+        result_text = self.query_one("#result_text", Static)
+        result_text.update("Ready to roll!\n\nEnter dice count and press Roll.")
         # Hide explosion buttons
-        self.query_one("#explosion_decision").remove_class("visible")
+        self.query_one("#explosion_buttons_container").remove_class("visible")
         self.pending_explosion = None
 
     def roll_dice(self) -> None:
@@ -191,19 +200,19 @@ class NexusRollerApp(App):
         dice_input = self.query_one("#dice_input", Input)
         mode_select = self.query_one("#mode_select", Select)
         explode_select = self.query_one("#explode_select", Select)
-        result_display = self.query_one("#result_display", ResultDisplay)
+        result_text = self.query_one("#result_text", Static)
 
         # Validate dice count
         try:
             n = int(dice_input.value)
             if n <= 0:
-                result_display.update("[red]Error: Dice count must be > 0[/]")
+                result_text.update("[red]Error: Dice count must be > 0[/]")
                 return
             if n > 10000:
-                result_display.update("[red]Error: Dice count must be <= 10000[/]")
+                result_text.update("[red]Error: Dice count must be <= 10000[/]")
                 return
         except ValueError:
-            result_display.update("[red]Error: Please enter a valid number for dice count[/]")
+            result_text.update("[red]Error: Please enter a valid number for dice count[/]")
             return
 
         # Get settings
@@ -303,23 +312,17 @@ class NexusRollerApp(App):
                 output_lines.append("")
                 output_lines.append(f"[bold yellow]{'=' * 60}[/]")
                 output_lines.append(f"[bold yellow]⚠ Natural 10s detected: {tens}[/]")
+                output_lines.append(f"[bold yellow]   Click a button below to decide![/]")
                 output_lines.append(f"[bold yellow]{'=' * 60}[/]")
-                output_lines.append("")
-                output_lines.append(f"[bold magenta]Look at the CONTROL PANEL (left side)[/]")
-                output_lines.append(f"[bold magenta]Scroll down to see explosion buttons:[/]")
-                output_lines.append(f"[bold magenta]  • 'Yes, Explode!' button[/]")
-                output_lines.append(f"[bold magenta]  • 'No, Skip' button[/]")
-                output_lines.append("")
-                output_lines.append(f"[yellow]Scroll in the left panel if you don't see them![/]")
 
                 # Store pending explosion state
                 self.pending_explosion = (initial_sorted, pre_result, mode, threshold)
 
                 # Show explosion decision buttons
-                self.query_one("#explosion_decision").add_class("visible")
+                self.query_one("#explosion_buttons_container").add_class("visible")
 
                 # Display pre-explosion results and stop here
-                result_display.update("\n".join(output_lines))
+                result_text.update("\n".join(output_lines))
                 return
             else:
                 should_explode = True
@@ -395,23 +398,23 @@ class NexusRollerApp(App):
                 output_lines.append(f"  [red]{post_result.remainders}[/]")
                 output_lines.append(f"  Remainder Dice Count: [bold red]{len(post_result.remainders)}[/]")
 
-        result_display.update("\n".join(output_lines))
+        result_text.update("\n".join(output_lines))
 
     def handle_explosion_decision(self, should_explode: bool) -> None:
         """Handle user's decision about explosions."""
         # Hide explosion buttons
-        self.query_one("#explosion_decision").remove_class("visible")
+        self.query_one("#explosion_buttons_container").remove_class("visible")
 
         if not self.pending_explosion:
             return
 
         initial_sorted, pre_result, mode, threshold = self.pending_explosion
-        result_display = self.query_one("#result_display", ResultDisplay)
+        result_text = self.query_one("#result_text", Static)
 
         if not should_explode:
             # User chose not to explode - just show final message
-            current_text = result_display.renderable
-            result_display.update(str(current_text) + "\n\n[bold]No explosions performed.[/]")
+            current_text = result_text.renderable
+            result_text.update(str(current_text) + "\n\n[bold]No explosions performed.[/]")
             self.pending_explosion = None
             return
 
@@ -485,8 +488,8 @@ class NexusRollerApp(App):
         output_lines.append(f"  Remainder Dice Count: [bold red]{len(post_result.remainders)}[/]")
 
         # Append to existing display
-        current_text = result_display.renderable
-        result_display.update(str(current_text) + "\n" + "\n".join(output_lines))
+        current_text = result_text.renderable
+        result_text.update(str(current_text) + "\n" + "\n".join(output_lines))
 
         self.pending_explosion = None
 
