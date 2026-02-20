@@ -303,7 +303,7 @@ class NexusRollerApp(App):
         result_display.update("\n".join(output_lines))
 
     def format_dice_pool(self, pool, explosions=None):
-        """Format dice pool with color coding."""
+        """Format dice pool with color coding using Rich markup."""
         if explosions is None:
             explosions = []
 
@@ -312,7 +312,7 @@ class NexusRollerApp(App):
             explosion_counts[val] = explosion_counts.get(val, 0) + 1
 
         parts = []
-        for val in pool:
+        for idx, val in enumerate(pool):
             is_exploded = explosion_counts.get(val, 0) > 0
             if is_exploded:
                 explosion_counts[val] -= 1
@@ -322,7 +322,8 @@ class NexusRollerApp(App):
             else:
                 parts.append(f"[cyan]{val}[/]")
 
-        return "[" + ", ".join(parts) + "]"
+        # Build without literal brackets that conflict with markup
+        return ", ".join(parts)
 
 
 def run_tui():
