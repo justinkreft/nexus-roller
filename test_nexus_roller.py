@@ -19,10 +19,12 @@ from nexus_roller import (
     maximize_successes_heuristic,
     maximize_successes_exact,
     maximize_successes_repair,
+    THRESHOLD,
+)
+from nexus_roller.helpers import (
     _to_counts,
     _counts_to_list_desc,
     _generate_candidate_groups,
-    THRESHOLD,
 )
 
 
