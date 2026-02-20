@@ -175,23 +175,23 @@ class NexusRollerApp(App):
         try:
             n = int(dice_input.value)
             if n <= 0:
-                result_display.update("[red]Error: Dice count must be > 0[/red]")
+                result_display.update("[red]Error: Dice count must be > 0[/]")
                 return
             if n > 10000:
-                result_display.update("[red]Error: Dice count must be <= 10000[/red]")
+                result_display.update("[red]Error: Dice count must be <= 10000[/]")
                 return
         except ValueError:
-            result_display.update("[red]Error: Please enter a valid number for dice count[/red]")
+            result_display.update("[red]Error: Please enter a valid number for dice count[/]")
             return
 
         # Validate threshold
         try:
             threshold = int(threshold_input.value)
             if threshold < 1 or threshold > 100:
-                result_display.update("[red]Error: Threshold must be between 1 and 100[/red]")
+                result_display.update("[red]Error: Threshold must be between 1 and 100[/]")
                 return
         except ValueError:
-            result_display.update("[red]Error: Please enter a valid threshold[/red]")
+            result_display.update("[red]Error: Please enter a valid threshold[/]")
             return
 
         # Get settings
@@ -213,37 +213,37 @@ class NexusRollerApp(App):
 
         # Build result text
         output_lines = []
-        output_lines.append(f"[bold cyan]{'=' * 60}[/bold cyan]")
-        output_lines.append(f"[bold cyan]NEXUS ROLLER — PRE-EXPLOSION[/bold cyan]")
-        output_lines.append(f"[bold cyan]{'=' * 60}[/bold cyan]")
+        output_lines.append(f"[bold cyan]{'=' * 60}[/]")
+        output_lines.append(f"[bold cyan]NEXUS ROLLER — PRE-EXPLOSION[/]")
+        output_lines.append(f"[bold cyan]{'=' * 60}[/]")
         output_lines.append("")
 
         # Dice pool
-        output_lines.append(f"[bold blue]Dice Pool ({len(initial_sorted)} dice):[/bold blue]")
+        output_lines.append(f"[bold blue]Dice Pool ({len(initial_sorted)} dice):[/]")
         output_lines.append(f"  {self.format_dice_pool(initial_sorted)}")
         output_lines.append("")
 
         # Successes
-        output_lines.append(f"[bold green]Successes: {len(pre_result.successes)}/{pre_result.max_success_bound}[/bold green]")
+        output_lines.append(f"[bold green]Successes: {len(pre_result.successes)}/{pre_result.max_success_bound}[/]")
         for idx, group in enumerate(pre_result.successes, 1):
             output_lines.append(f"  #{idx:02d}: {group} (sum={sum(group)})")
         output_lines.append("")
 
         # Remainders
-        output_lines.append(f"[bold red]Remainders ({len(pre_result.remainders)} dice):[/bold red]")
+        output_lines.append(f"[bold red]Remainders ({len(pre_result.remainders)} dice):[/]")
         output_lines.append(f"  {pre_result.remainders}")
         output_lines.append("")
 
         # Stats
-        output_lines.append(f"[bold]Statistics:[/bold]")
+        output_lines.append(f"[bold]Statistics:[/]")
         output_lines.append(f"  Total Sum: {pre_result.total_sum}")
         output_lines.append(f"  Threshold: {threshold}")
         output_lines.append(f"  Overfill: {pre_result.overfill} pips")
         output_lines.append(f"  Mode: {mode}")
         if pre_result.verified_optimal:
-            output_lines.append(f"  Status: [green]OPTIMAL[/green]")
+            output_lines.append(f"  Status: [green]OPTIMAL[/]")
         else:
-            output_lines.append(f"  Status: [yellow]Heuristic (not verified)[/yellow]")
+            output_lines.append(f"  Status: [yellow]Heuristic (not verified)[/]")
 
         # Handle explosions
         tens = initial_sorted.count(10)
@@ -252,7 +252,7 @@ class NexusRollerApp(App):
 
             if should_explode:
                 output_lines.append("")
-                output_lines.append(f"[bold magenta]💥 EXPLOSIONS![/bold magenta]")
+                output_lines.append(f"[bold magenta]💥 EXPLOSIONS![/]")
                 output_lines.append(f"  Natural 10s: {tens}")
 
                 explosion_rolls = resolve_explosions(initial_sorted, self.rng)
@@ -270,35 +270,35 @@ class NexusRollerApp(App):
                 )
 
                 output_lines.append("")
-                output_lines.append(f"[bold cyan]{'=' * 60}[/bold cyan]")
-                output_lines.append(f"[bold cyan]NEXUS ROLLER — POST-EXPLOSION[/bold cyan]")
-                output_lines.append(f"[bold cyan]{'=' * 60}[/bold cyan]")
+                output_lines.append(f"[bold cyan]{'=' * 60}[/]")
+                output_lines.append(f"[bold cyan]NEXUS ROLLER — POST-EXPLOSION[/]")
+                output_lines.append(f"[bold cyan]{'=' * 60}[/]")
                 output_lines.append("")
 
-                output_lines.append(f"[bold magenta]Explosion Rolls:[/bold magenta]")
+                output_lines.append(f"[bold magenta]Explosion Rolls:[/]")
                 output_lines.append(f"  {sorted(explosion_rolls, reverse=True)}")
                 output_lines.append("")
 
-                output_lines.append(f"[bold blue]Final Pool ({len(final_sorted)} dice):[/bold blue]")
+                output_lines.append(f"[bold blue]Final Pool ({len(final_sorted)} dice):[/]")
                 output_lines.append(f"  {self.format_dice_pool(final_sorted, explosion_rolls)}")
                 output_lines.append("")
 
-                output_lines.append(f"[bold green]Successes: {len(post_result.successes)}/{post_result.max_success_bound}[/bold green]")
+                output_lines.append(f"[bold green]Successes: {len(post_result.successes)}/{post_result.max_success_bound}[/]")
                 for idx, group in enumerate(post_result.successes, 1):
                     output_lines.append(f"  #{idx:02d}: {group} (sum={sum(group)})")
                 output_lines.append("")
 
-                output_lines.append(f"[bold red]Remainders ({len(post_result.remainders)} dice):[/bold red]")
+                output_lines.append(f"[bold red]Remainders ({len(post_result.remainders)} dice):[/]")
                 output_lines.append(f"  {post_result.remainders}")
                 output_lines.append("")
 
-                output_lines.append(f"[bold]Statistics:[/bold]")
+                output_lines.append(f"[bold]Statistics:[/]")
                 output_lines.append(f"  Total Sum: {post_result.total_sum}")
                 output_lines.append(f"  Overfill: {post_result.overfill} pips")
                 if post_result.verified_optimal:
-                    output_lines.append(f"  Status: [green]OPTIMAL[/green]")
+                    output_lines.append(f"  Status: [green]OPTIMAL[/]")
                 else:
-                    output_lines.append(f"  Status: [yellow]Heuristic (not verified)[/yellow]")
+                    output_lines.append(f"  Status: [yellow]Heuristic (not verified)[/]")
 
         result_display.update("\n".join(output_lines))
 
@@ -316,11 +316,11 @@ class NexusRollerApp(App):
             is_exploded = explosion_counts.get(val, 0) > 0
             if is_exploded:
                 explosion_counts[val] -= 1
-                parts.append(f"[bold magenta]{val}[/bold magenta]")
+                parts.append(f"[bold magenta]{val}[/]")
             elif val == 10:
-                parts.append(f"[bold yellow]{val}[/bold yellow]")
+                parts.append(f"[bold yellow]{val}[/]")
             else:
-                parts.append(f"[cyan]{val}[/cyan]")
+                parts.append(f"[cyan]{val}[/]")
 
         return "[" + ", ".join(parts) + "]"
 
