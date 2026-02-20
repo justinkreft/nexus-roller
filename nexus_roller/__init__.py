@@ -27,6 +27,9 @@ from .formatters import format_report, format_json, render_histogram, C
 # CLI
 from .cli import main, run_once, parse_args
 
+# TUI
+from .tui import run_tui
+
 
 __all__ = [
     # Constants
@@ -58,4 +61,6 @@ __all__ = [
     "main",
     "run_once",
     "parse_args",
+    # TUI
+    "run_tui",
 ]

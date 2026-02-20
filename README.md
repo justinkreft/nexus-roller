@@ -22,19 +22,40 @@ nexus_roller maximizes the number of success groups where the sum of dice in a g
 
 ## Installation
 
-Python 3.10+ recommended. No external dependencies.
+Python 3.10+ recommended.
+
+**Dependencies:**
+- CLI mode: No external dependencies (pure Python stdlib)
+- TUI mode: Requires `textual` (`pip install textual`)
 
 Clone and run:
     git clone <repo>
     cd nexus_roller
+
+    # CLI mode
     python3 nexus_roller.py 8
 
-Or use as a module:
-    python3 -m nexus_roller 8
+    # TUI mode (install textual first)
+    pip install textual
+    python3 nexus_roller_tui.py
 
 ---
 
-## Basic Usage
+## Usage Modes
+
+**1. Terminal UI (Interactive TUI)**
+
+Launch the interactive terminal interface:
+    python3 nexus_roller_tui.py
+
+Features:
+- Visual interface with forms and buttons
+- Real-time dice rolling
+- Color-coded results
+- Keyboard shortcuts (R=roll, C=clear, Q=quit)
+- Configurable settings (mode, explosions, threshold)
+
+**2. Command Line (CLI)**
 
 Roll 8 dice (script):
     python3 nexus_roller.py 8

@@ -1,0 +1,4 @@
+# Optional dependencies for nexus_roller
+
+# TUI mode (Terminal UI)
+textual>=8.0.0
