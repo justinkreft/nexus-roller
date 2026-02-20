@@ -22,17 +22,25 @@ nexus_roller maximizes the number of success groups where the sum of dice in a g
 
 ## Installation
 
-Python 3.10+ recommended.
+Python 3.10+ recommended. No external dependencies.
 
-Run:
+Clone and run:
+    git clone <repo>
+    cd nexus_roller
     python3 nexus_roller.py 8
+
+Or use as a module:
+    python3 -m nexus_roller 8
 
 ---
 
 ## Basic Usage
 
-Roll 8 dice:
+Roll 8 dice (script):
     python3 nexus_roller.py 8
+
+Roll 8 dice (module):
+    python3 -m nexus_roller 8
 
 Roll with explosions always on:
     python3 nexus_roller.py 8 --explode y
@@ -45,6 +53,72 @@ Use deterministic seed:
 
 Inject specific dice values:
     python3 nexus_roller.py --dice "10,9,5,3,2,1"
+
+---
+
+## Library Usage
+
+Use nexus_roller as a library in your own projects:
+
+```python
+from nexus_roller import maximize_successes, roll_d10
+import random
+
+# Roll 10 dice
+rng = random.Random(42)
+dice = roll_d10(10, rng)
+
+# Find optimal grouping
+successes, remainders, used_exact, timed_out = maximize_successes(
+    dice,
+    timeout_sec=1.0,
+    mode="exact",
+    threshold=10
+)
+
+print(f"Successes: {len(successes)}")
+print(f"Success groups: {successes}")
+print(f"Remainders: {remainders}")
+```
+
+Import specific solvers:
+```python
+from nexus_roller import (
+    maximize_successes_heuristic,
+    maximize_successes_exact,
+    maximize_successes_repair
+)
+
+# Fast heuristic solver
+successes, remainders = maximize_successes_heuristic([10, 9, 8, 7, 6])
+
+# Exact solver with timeout
+successes, remainders = maximize_successes_exact(
+    [10, 9, 8, 7, 6],
+    timeout_sec=0.5,
+    threshold=10
+)
+```
+
+Run simulations programmatically:
+```python
+from nexus_roller import run_simulation
+
+# Returns exit code (0 for success)
+run_simulation(
+    n=8,
+    num_trials=1000,
+    seed=42,
+    timeout_sec=1.0,
+    mode="fast",
+    explode=True,
+    threshold=10,
+    output_format="json",
+    quiet=False,
+    target=5,
+    show_hist=True
+)
+```
 
 ---
 
@@ -171,6 +245,37 @@ Unit tests cover:
 - Property invariants (valid successes, dice conservation)
 - Edge cases (empty pool, threshold boundaries)
 - Regression tests (known bugs)
+
+---
+
+## Package Structure
+
+nexus_roller is organized as a modular package:
+
+```
+nexus_roller/
+├── core.py         # Constants and data structures (Result, Telemetry)
+├── dice.py         # Dice rolling and explosion mechanics
+├── helpers.py      # Exact solver utility functions
+├── solvers.py      # All solver algorithms (heuristic, exact, repair)
+├── formatters.py   # Output formatting (pretty, JSON, histograms)
+├── simulation.py   # Monte Carlo simulation engine
+├── cli.py          # CLI argument parsing and entry point
+├── __init__.py     # Public API exports
+└── __main__.py     # Module entry point
+```
+
+Import from top-level for public API:
+```python
+from nexus_roller import maximize_successes, Result, THRESHOLD
+```
+
+Import from submodules for advanced usage:
+```python
+from nexus_roller.helpers import _generate_candidate_groups
+from nexus_roller.formatters import render_histogram
+from nexus_roller.simulation import compute_result
+```
 
 ---
 

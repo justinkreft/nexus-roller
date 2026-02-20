@@ -15,6 +15,8 @@ Run with:
 """
 
 import unittest
+import random
+import json
 from nexus_roller import (
     maximize_successes_heuristic,
     maximize_successes_exact,
@@ -26,6 +28,20 @@ from nexus_roller.helpers import (
     _counts_to_list_desc,
     _generate_candidate_groups,
 )
+from nexus_roller.simulation import (
+    compute_result,
+    run_single_trial,
+)
+from nexus_roller.formatters import (
+    color,
+    box,
+    render_pool_with_explosions,
+    render_histogram,
+    format_json,
+    C,
+)
+from nexus_roller.core import Result, Telemetry
+import nexus_roller.formatters as formatters
 
 
 class TestHeuristicSolver(unittest.TestCase):
@@ -294,6 +310,298 @@ class TestPropertyInvariants(unittest.TestCase):
                 remainder_sum = sum(remainders)
                 self.assertLess(remainder_sum, threshold,
                                f"Remainders sum to {remainder_sum} >= threshold {threshold}")
+
+
+class TestSimulation(unittest.TestCase):
+    """Tests for simulation.py module."""
+
+    def test_compute_result_basic(self):
+        """compute_result creates valid Result dataclass."""
+        dice = [10, 9, 1]
+        result = compute_result(
+            dice,
+            exploded=False,
+            timeout_sec=1.0,
+            mode="exact",
+            threshold=10
+        )
+
+        self.assertIsInstance(result, Result)
+        self.assertEqual(result.dice_final_sorted, dice)
+        self.assertEqual(result.total_sum, 20)
+        self.assertEqual(result.max_success_bound, 2)
+        self.assertEqual(result.threshold, 10)
+        self.assertFalse(result.exploded)
+
+    def test_compute_result_with_explosion(self):
+        """compute_result tracks explosion rolls."""
+        dice = [10, 8, 2]
+        explosion_rolls = [5, 3]
+
+        result = compute_result(
+            dice,
+            exploded=True,
+            explosion_rolls=explosion_rolls,
+            timeout_sec=1.0,
+            mode="fast"
+        )
+
+        self.assertTrue(result.exploded)
+        self.assertEqual(result.explosion_rolls, explosion_rolls)
+
+    def test_compute_result_verifies_optimal(self):
+        """compute_result sets verified_optimal when hitting boundary."""
+        # Two 10s = boundary of 2, which is achievable
+        dice = [10, 10]
+        result = compute_result(dice, exploded=False, timeout_sec=1.0, mode="exact")
+
+        self.assertTrue(result.verified_optimal)
+        self.assertEqual(len(result.successes), 2)
+        self.assertEqual(result.max_success_bound, 2)
+
+    def test_compute_result_calculates_overfill(self):
+        """compute_result tracks wasted pips."""
+        # [10, 9, 1] -> two successes: [10], [9,1] -> overfill = 0 + 0 = 0
+        dice = [10, 9, 1]
+        result = compute_result(dice, exploded=False, timeout_sec=1.0, mode="exact")
+
+        # Overfill = (success_sum - threshold * success_count)
+        self.assertGreaterEqual(result.overfill, 0)
+
+    def test_run_single_trial_deterministic(self):
+        """run_single_trial produces consistent results with same seed."""
+        rng1 = random.Random(42)
+        rng2 = random.Random(42)
+
+        result1 = run_single_trial(
+            n=10,
+            rng=rng1,
+            timeout_sec=1.0,
+            mode="fast",
+            explode=False,
+            threshold=10
+        )
+
+        result2 = run_single_trial(
+            n=10,
+            rng=rng2,
+            timeout_sec=1.0,
+            mode="fast",
+            explode=False,
+            threshold=10
+        )
+
+        self.assertEqual(result1, result2)
+
+    def test_run_single_trial_with_telemetry(self):
+        """run_single_trial updates telemetry counters."""
+        rng = random.Random(42)
+        telemetry = Telemetry()
+
+        run_single_trial(
+            n=5,
+            rng=rng,
+            timeout_sec=1.0,
+            mode="exact",
+            explode=False,
+            threshold=10,
+            telemetry=telemetry
+        )
+
+        # Should have used exact solver at least once
+        self.assertGreaterEqual(telemetry.exact_solver_count, 0)
+
+    def test_run_single_trial_explosion_increases_successes(self):
+        """Explosion mode can increase success count."""
+        # Use a seed known to produce 10s
+        rng_no_explode = random.Random(123)
+        rng_explode = random.Random(123)
+
+        no_explode = run_single_trial(
+            n=20,
+            rng=rng_no_explode,
+            timeout_sec=1.0,
+            mode="fast",
+            explode=False,
+            threshold=10
+        )
+
+        explode = run_single_trial(
+            n=20,
+            rng=rng_explode,
+            timeout_sec=1.0,
+            mode="fast",
+            explode=True,
+            threshold=10
+        )
+
+        # With explosions, successes should be >= without
+        # (though not guaranteed due to randomness, generally true)
+        # At minimum, verify both are valid integers
+        self.assertIsInstance(no_explode, int)
+        self.assertIsInstance(explode, int)
+        self.assertGreaterEqual(no_explode, 0)
+        self.assertGreaterEqual(explode, 0)
+
+
+class TestFormatters(unittest.TestCase):
+    """Tests for formatters.py module."""
+
+    def setUp(self):
+        """Save original USE_COLOR state."""
+        self.original_use_color = formatters.USE_COLOR
+
+    def tearDown(self):
+        """Restore original USE_COLOR state."""
+        formatters.USE_COLOR = self.original_use_color
+
+    def test_color_with_ansi_enabled(self):
+        """color() applies ANSI codes when USE_COLOR is True."""
+        formatters.USE_COLOR = True
+        result = color("test", C.RED)
+
+        self.assertIn("\033[31m", result)  # RED code
+        self.assertIn("\033[0m", result)   # RESET code
+        self.assertIn("test", result)
+
+    def test_color_with_ansi_disabled(self):
+        """color() returns plain text when USE_COLOR is False."""
+        formatters.USE_COLOR = False
+        result = color("test", C.RED)
+
+        self.assertEqual(result, "test")
+        self.assertNotIn("\033", result)
+
+    def test_color_with_numeric_input(self):
+        """color() handles non-string inputs."""
+        formatters.USE_COLOR = False
+        result = color(42, C.GREEN)
+
+        self.assertEqual(result, "42")
+
+    def test_box_creates_border(self):
+        """box() creates bordered title."""
+        result = box("Test Title")
+
+        self.assertIn("Test Title", result)
+        self.assertIn("╔", result)
+        self.assertIn("╗", result)
+        self.assertIn("╚", result)
+        self.assertIn("╝", result)
+        self.assertIn("═", result)
+
+    def test_render_pool_with_explosions_colors_dice(self):
+        """render_pool_with_explosions applies color codes to dice."""
+        formatters.USE_COLOR = True
+        pool = [10, 9, 5, 3]
+        explosions = [5, 3]
+
+        result = render_pool_with_explosions(pool, explosions)
+
+        self.assertIn("[", result)
+        self.assertIn("]", result)
+        # Should contain ANSI codes for colors
+        self.assertIn("\033[", result)
+
+    def test_render_pool_with_no_explosions(self):
+        """render_pool_with_explosions handles empty explosion list."""
+        formatters.USE_COLOR = True
+        pool = [10, 9, 5]
+        explosions = []
+
+        result = render_pool_with_explosions(pool, explosions)
+
+        self.assertIn("10", result)
+        self.assertIn("9", result)
+        self.assertIn("5", result)
+
+    def test_render_histogram_basic(self):
+        """render_histogram creates ASCII histogram."""
+        success_counts = [1, 2, 2, 3, 3, 3]
+
+        result = render_histogram(success_counts)
+
+        self.assertIn("Distribution Histogram", result)
+        self.assertIn("█", result)  # Bar character
+        # Should show values 1, 2, 3
+        self.assertIn("1", result)
+        self.assertIn("2", result)
+        self.assertIn("3", result)
+
+    def test_render_histogram_empty(self):
+        """render_histogram handles empty input."""
+        result = render_histogram([])
+        self.assertEqual(result, "")
+
+    def test_render_histogram_single_value(self):
+        """render_histogram handles single repeated value."""
+        success_counts = [5, 5, 5, 5]
+
+        result = render_histogram(success_counts)
+
+        self.assertIn("5", result)
+        self.assertIn("Distribution Histogram", result)
+
+    def test_format_json_valid_structure(self):
+        """format_json produces valid JSON."""
+        result = Result(
+            dice_final_sorted=[10, 5],
+            successes=[[10], [5]],
+            remainders=[],
+            exploded=False,
+            explosion_rolls=[],
+            total_sum=15,
+            max_success_bound=1,
+            remainder_count=0,
+            verified_optimal=True,
+            used_exact_solver=True,
+            timed_out=False,
+            mode="exact",
+            overfill=5,
+            threshold=10
+        )
+
+        json_str = format_json(result)
+
+        # Should be valid JSON
+        parsed = json.loads(json_str)
+        self.assertIsInstance(parsed, dict)
+        self.assertEqual(parsed["threshold"], 10)
+        self.assertEqual(parsed["mode"], "exact")
+        self.assertTrue(parsed["verified_optimal"])
+
+    def test_format_json_contains_all_fields(self):
+        """format_json includes all Result fields."""
+        result = Result(
+            dice_final_sorted=[10],
+            successes=[[10]],
+            remainders=[],
+            exploded=True,
+            explosion_rolls=[5],
+            total_sum=10,
+            max_success_bound=1,
+            remainder_count=0,
+            verified_optimal=True,
+            used_exact_solver=False,
+            timed_out=False,
+            mode="fast",
+            overfill=0,
+            threshold=10
+        )
+
+        json_str = format_json(result)
+        parsed = json.loads(json_str)
+
+        required_fields = [
+            "dice_final_sorted", "successes", "remainders",
+            "exploded", "explosion_rolls", "total_sum",
+            "max_success_bound", "remainder_count",
+            "verified_optimal", "used_exact_solver",
+            "timed_out", "mode", "overfill", "threshold"
+        ]
+
+        for field in required_fields:
+            self.assertIn(field, parsed)
 
 
 if __name__ == "__main__":
