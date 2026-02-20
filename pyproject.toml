@@ -1,0 +1,56 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nexus-roller"
+version = "1.5.0"
+description = "Deterministic success-maximizing d10 CLI and TUI engine"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [
+    {name = "nexus_roller team"}
+]
+keywords = ["dice", "probability", "ttrpg", "cli", "tui"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Games/Entertainment :: Role-Playing",
+]
+
+# Core package has zero dependencies
+dependencies = []
+
+[project.optional-dependencies]
+# TUI requires textual
+tui = ["textual>=0.80.0"]
+# Development tools
+dev = ["pytest>=7.0", "mypy>=1.0"]
+
+[project.scripts]
+# Command-line entry points
+nexus-roller = "nexus_roller.cli:main"
+nexus-roller-tui = "nexus_roller.tui:run_tui"
+
+[project.urls]
+Homepage = "https://github.com/yourusername/nexus-roller"
+Issues = "https://github.com/yourusername/nexus-roller/issues"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["nexus_roller*"]
+
+[tool.mypy]
+python_version = "3.10"
+warn_return_any = true
+warn_unused_configs = true
+check_untyped_defs = true
+# Start lenient, can tighten later
+disallow_untyped_defs = false
