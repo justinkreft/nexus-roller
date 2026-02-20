@@ -56,13 +56,6 @@ class ControlPanel(Container):
             id="explode_select"
         )
 
-        yield Label("Threshold:", classes="label")
-        yield Input(
-            value=str(THRESHOLD),
-            placeholder="Success threshold (default: 10)",
-            id="threshold_input"
-        )
-
         with Horizontal(classes="buttons"):
             yield Button("Roll Dice", variant="primary", id="roll_button")
             yield Button("Clear", variant="default", id="clear_button")
@@ -198,7 +191,6 @@ class NexusRollerApp(App):
         dice_input = self.query_one("#dice_input", Input)
         mode_select = self.query_one("#mode_select", Select)
         explode_select = self.query_one("#explode_select", Select)
-        threshold_input = self.query_one("#threshold_input", Input)
         result_display = self.query_one("#result_display", ResultDisplay)
 
         # Validate dice count
@@ -214,19 +206,10 @@ class NexusRollerApp(App):
             result_display.update("[red]Error: Please enter a valid number for dice count[/]")
             return
 
-        # Validate threshold
-        try:
-            threshold = int(threshold_input.value)
-            if threshold < 1 or threshold > 100:
-                result_display.update("[red]Error: Threshold must be between 1 and 100[/]")
-                return
-        except ValueError:
-            result_display.update("[red]Error: Please enter a valid threshold[/]")
-            return
-
         # Get settings
         mode = mode_select.value
         explode_mode = explode_select.value
+        threshold = THRESHOLD  # Always use default threshold (10) in TUI
 
         # Roll initial dice
         initial = roll_d10(n, self.rng)
@@ -277,9 +260,7 @@ class NexusRollerApp(App):
         output_lines.append(f"[bold blue]Totals:[/]")
         output_lines.append(f"  Total Dice: [yellow]{len(initial_sorted)}[/]")
         output_lines.append(f"  Sum of Dice: [yellow]{pre_result.total_sum}[/]")
-        if threshold != 10:
-            output_lines.append(f"  Threshold: [cyan]{threshold}[/]")
-        output_lines.append(f"  Max Success Boundary (floor(total/{threshold})): [yellow]{pre_result.max_success_bound}[/]")
+        output_lines.append(f"  Max Successes Possible: [yellow]{pre_result.max_success_bound}[/]")
         output_lines.append(f"  Overfill (wasted pips): [cyan]{pre_result.overfill}[/]")
 
         # Status
@@ -381,9 +362,7 @@ class NexusRollerApp(App):
                 output_lines.append(f"[bold blue]Totals:[/]")
                 output_lines.append(f"  Total Dice: [yellow]{len(final_sorted)}[/]")
                 output_lines.append(f"  Sum of Dice: [yellow]{post_result.total_sum}[/]")
-                if threshold != 10:
-                    output_lines.append(f"  Threshold: [cyan]{threshold}[/]")
-                output_lines.append(f"  Max Success Boundary (floor(total/{threshold})): [yellow]{post_result.max_success_bound}[/]")
+                output_lines.append(f"  Max Successes Possible: [yellow]{post_result.max_success_bound}[/]")
                 output_lines.append(f"  Overfill (wasted pips): [cyan]{post_result.overfill}[/]")
 
                 # Status
@@ -472,9 +451,7 @@ class NexusRollerApp(App):
         output_lines.append(f"[bold blue]Totals:[/]")
         output_lines.append(f"  Total Dice: [yellow]{len(final_sorted)}[/]")
         output_lines.append(f"  Sum of Dice: [yellow]{post_result.total_sum}[/]")
-        if threshold != 10:
-            output_lines.append(f"  Threshold: [cyan]{threshold}[/]")
-        output_lines.append(f"  Max Success Boundary (floor(total/{threshold})): [yellow]{post_result.max_success_bound}[/]")
+        output_lines.append(f"  Max Successes Possible: [yellow]{post_result.max_success_bound}[/]")
         output_lines.append(f"  Overfill (wasted pips): [cyan]{post_result.overfill}[/]")
 
         # Status
