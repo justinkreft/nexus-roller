@@ -92,6 +92,7 @@ class NexusRollerApp(App):
         height: 100%;
         border: solid $primary;
         padding: 1 2;
+        overflow-y: auto;
     }
 
     #result_display {
@@ -319,8 +320,16 @@ class NexusRollerApp(App):
             # For "ask" mode in TUI, show explosion decision buttons
             if explode_mode == "ask":
                 output_lines.append("")
+                output_lines.append(f"[bold yellow]{'=' * 60}[/]")
                 output_lines.append(f"[bold yellow]⚠ Natural 10s detected: {tens}[/]")
-                output_lines.append(f"[bold yellow]Use the buttons below to decide whether to explode.[/]")
+                output_lines.append(f"[bold yellow]{'=' * 60}[/]")
+                output_lines.append("")
+                output_lines.append(f"[bold magenta]Look at the CONTROL PANEL (left side)[/]")
+                output_lines.append(f"[bold magenta]Scroll down to see explosion buttons:[/]")
+                output_lines.append(f"[bold magenta]  • 'Yes, Explode!' button[/]")
+                output_lines.append(f"[bold magenta]  • 'No, Skip' button[/]")
+                output_lines.append("")
+                output_lines.append(f"[yellow]Scroll in the left panel if you don't see them![/]")
 
                 # Store pending explosion state
                 self.pending_explosion = (initial_sorted, pre_result, mode, threshold)
