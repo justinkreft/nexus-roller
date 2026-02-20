@@ -152,6 +152,7 @@ class NexusRollerApp(App):
         self.rng = random.Random()
         # State for pending explosion decision
         self.pending_explosion = None  # Stores (initial_sorted, pre_result, mode, threshold)
+        self.current_result_text = ""  # Track current result text for appending
 
     def compose(self) -> ComposeResult:
         """Create child widgets for the app."""
@@ -189,7 +190,8 @@ class NexusRollerApp(App):
     def clear_results(self) -> None:
         """Clear the result display."""
         result_text = self.query_one("#result_text", Static)
-        result_text.update("Ready to roll!\n\nEnter dice count and press Roll.")
+        self.current_result_text = "Ready to roll!\n\nEnter dice count and press Roll."
+        result_text.update(self.current_result_text)
         # Hide explosion buttons
         self.query_one("#explosion_buttons_container").remove_class("visible")
         self.pending_explosion = None
@@ -322,7 +324,8 @@ class NexusRollerApp(App):
                 self.query_one("#explosion_buttons_container").add_class("visible")
 
                 # Display pre-explosion results and stop here
-                result_text.update("\n".join(output_lines))
+                self.current_result_text = "\n".join(output_lines)
+                result_text.update(self.current_result_text)
                 return
             else:
                 should_explode = True
@@ -398,7 +401,8 @@ class NexusRollerApp(App):
                 output_lines.append(f"  [red]{post_result.remainders}[/]")
                 output_lines.append(f"  Remainder Dice Count: [bold red]{len(post_result.remainders)}[/]")
 
-        result_text.update("\n".join(output_lines))
+        self.current_result_text = "\n".join(output_lines)
+        result_text.update(self.current_result_text)
 
     def handle_explosion_decision(self, should_explode: bool) -> None:
         """Handle user's decision about explosions."""
@@ -413,8 +417,8 @@ class NexusRollerApp(App):
 
         if not should_explode:
             # User chose not to explode - just show final message
-            current_text = result_text.renderable
-            result_text.update(str(current_text) + "\n\n[bold]No explosions performed.[/]")
+            self.current_result_text += "\n\n[bold]No explosions performed.[/]"
+            result_text.update(self.current_result_text)
             self.pending_explosion = None
             return
 
@@ -488,8 +492,8 @@ class NexusRollerApp(App):
         output_lines.append(f"  Remainder Dice Count: [bold red]{len(post_result.remainders)}[/]")
 
         # Append to existing display
-        current_text = result_text.renderable
-        result_text.update(str(current_text) + "\n" + "\n".join(output_lines))
+        self.current_result_text += "\n" + "\n".join(output_lines)
+        result_text.update(self.current_result_text)
 
         self.pending_explosion = None
 
