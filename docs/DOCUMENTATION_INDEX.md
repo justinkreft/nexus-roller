@@ -30,6 +30,11 @@ Complete documentation for the Nexus Roller project.
 - **[Social Contract](../SOCIAL_CONTRACT.md)** - Development principles and workflow
 - **[Vision](../vision.md)** - Project goals and roadmap
 
+## Project Analysis & Quality
+
+- **[Evaluation Report](EVALUATION_REPORT.md)** - Comprehensive project evaluation (tests, code quality, docs)
+- **[Test Coverage Analysis](TEST_COVERAGE_ANALYSIS.md)** - Detailed test coverage breakdown
+
 ## Release Information
 
 - **[Release Notes v1.6](../RELEASE_NOTES_v1.6.md)** - Latest release details
