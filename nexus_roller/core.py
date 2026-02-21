@@ -6,13 +6,24 @@ from dataclasses import dataclass
 from typing import List
 
 
-# Constants
-THRESHOLD = 10
-DIE_SIDES = 10
+# Dice and Game Constants
+THRESHOLD = 10                      # Default success threshold (sum >= this)
+DIE_SIDES = 10                      # Standard d10 die (1-10)
+DIE_FACE_COUNT = 10                 # Number of unique faces (for count arrays)
 
-# Safety cap: exact solver can still be expensive on huge pools even with timeout.
-MAX_EXACT_DICE = 250
-DEFAULT_EXACT_TIMEOUT_SEC = 0.75
+# Solver Configuration
+DEFAULT_EXACT_TIMEOUT_SEC = 0.75    # Default timeout for exact solver
+MAX_EXACT_DICE = 250                # Safety cap: exact solver expensive beyond this
+TUI_SOLVER_TIMEOUT_SEC = 0.75       # Timeout for TUI dice rolls
+
+# User Input Limits
+MAX_USER_DICE = 10_000              # Maximum dice count user can input
+MAX_THRESHOLD_VALUE = 100           # Maximum success threshold value
+MIN_THRESHOLD_VALUE = 1             # Minimum success threshold value
+
+# Display and UI
+SUCCESS_METER_WIDTH = 22            # Width of success meter progress bar
+MAX_HISTORY_ENTRIES = 100           # Maximum roll history entries in TUI
 
 
 @dataclass(frozen=True)

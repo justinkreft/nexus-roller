@@ -9,7 +9,10 @@ import json
 import random
 import sys
 
-from .core import THRESHOLD, DEFAULT_EXACT_TIMEOUT_SEC, Result
+from .core import (
+    THRESHOLD, DEFAULT_EXACT_TIMEOUT_SEC, Result,
+    MAX_USER_DICE, MAX_THRESHOLD_VALUE, MIN_THRESHOLD_VALUE
+)
 from .dice import roll_d10, resolve_explosions
 from .simulation import compute_result, run_simulation
 from .formatters import format_report, color, C
@@ -27,7 +30,7 @@ def ask_yes_no(prompt: str) -> bool:
         print("Please answer y/n.")
 
 
-def ask_int(prompt: str, *, min_value: int = 1, max_value: int = 10_000) -> int:
+def ask_int(prompt: str, *, min_value: int = 1, max_value: int = MAX_USER_DICE) -> int:
     """Prompt user for integer within range."""
     while True:
         raw = input(prompt).strip()
@@ -66,7 +69,7 @@ def run_once(
         n = len(initial)
     else:
         if n is None:
-            n = ask_int("How many d10 to roll? ", min_value=1, max_value=10_000)
+            n = ask_int("How many d10 to roll? ", min_value=1, max_value=MAX_USER_DICE)
         initial = roll_d10(n, rng)
 
     initial_sorted = sorted(initial, reverse=True)
@@ -212,11 +215,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 2
 
     threshold = args.threshold
-    if threshold < 1:
-        print("Threshold must be >= 1.", file=sys.stderr)
+    if threshold < MIN_THRESHOLD_VALUE:
+        print(f"Threshold must be >= {MIN_THRESHOLD_VALUE}.", file=sys.stderr)
         return 2
-    if threshold > 100:
-        print("Threshold must be <= 100.", file=sys.stderr)
+    if threshold > MAX_THRESHOLD_VALUE:
+        print(f"Threshold must be <= {MAX_THRESHOLD_VALUE}.", file=sys.stderr)
         return 2
 
     # Validate --target (requires --simulate)

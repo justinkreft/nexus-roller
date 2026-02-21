@@ -5,12 +5,12 @@ Helper functions for exact solver (count conversion, candidate generation).
 from functools import lru_cache
 from typing import List, Tuple
 
-from .core import THRESHOLD
+from .core import THRESHOLD, DIE_FACE_COUNT
 
 
 def _to_counts(dice: List[int]) -> Tuple[int, ...]:
     """Convert dice list to count tuple representation."""
-    counts = [0] * 10  # idx 0->face1 ... 9->face10
+    counts = [0] * DIE_FACE_COUNT  # idx 0->face1 ... 9->face10
     for d in dice:
         counts[d - 1] += 1
     return tuple(counts)
@@ -77,7 +77,7 @@ def _generate_candidate_groups(threshold: int = THRESHOLD) -> Tuple[Tuple[int, .
         >>> # Contains (1,0,0,0,0,0,0,0,0,1) = one 1 + one 10 (sum=11, valid)
     """
     results: List[Tuple[int, ...]] = []
-    curr = [0] * 10
+    curr = [0] * DIE_FACE_COUNT
     max_sum = 2 * threshold - 1
 
     def rec(face: int, running_sum: int):

@@ -16,7 +16,7 @@ from textual.screen import Screen
 from textual import events
 import random
 
-from .core import THRESHOLD
+from .core import THRESHOLD, TUI_SOLVER_TIMEOUT_SEC, MAX_HISTORY_ENTRIES
 from .dice import roll_d10, resolve_explosions
 from .simulation import compute_result
 from .formatters import color, C
@@ -380,8 +380,8 @@ class NexusRollerApp(App):
 
         # Keep only last 100 entries
         self.history.append(entry)
-        if len(self.history) > 100:
-            self.history = self.history[-100:]
+        if len(self.history) > MAX_HISTORY_ENTRIES:
+            self.history = self.history[-MAX_HISTORY_ENTRIES:]
 
         # Update statistics
         self.stats.total_rolls += 1
@@ -509,7 +509,7 @@ class NexusRollerApp(App):
         pre_result = compute_result(
             initial_sorted,
             exploded=False,
-            timeout_sec=0.75,
+            timeout_sec=TUI_SOLVER_TIMEOUT_SEC,
             mode=mode,
             threshold=threshold
         )
@@ -623,7 +623,7 @@ class NexusRollerApp(App):
                     final_sorted,
                     exploded=True,
                     explosion_rolls=explosion_rolls,
-                    timeout_sec=0.75,
+                    timeout_sec=TUI_SOLVER_TIMEOUT_SEC,
                     mode=mode,
                     threshold=threshold
                 )
@@ -745,7 +745,7 @@ class NexusRollerApp(App):
             final_sorted,
             exploded=True,
             explosion_rolls=explosion_rolls,
-            timeout_sec=0.75,
+            timeout_sec=TUI_SOLVER_TIMEOUT_SEC,
             mode=mode,
             threshold=threshold
         )

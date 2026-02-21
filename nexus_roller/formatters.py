@@ -6,7 +6,7 @@ from dataclasses import asdict
 from typing import Dict, List
 import json
 
-from .core import Result
+from .core import Result, SUCCESS_METER_WIDTH
 
 
 # ANSI color codes
@@ -156,7 +156,7 @@ def format_report(title: str, result: Result, *, show_explosion_details: bool = 
     lines.append("")
 
     # Success meter
-    meter = _bar(achieved, maxb, width=22)
+    meter = _bar(achieved, maxb, width=SUCCESS_METER_WIDTH)
     lines.append(color("Success Meter:", C.GREEN + C.BOLD))
     lines.append(f"  [{color(meter, C.GREEN)}]  {color(achieved, C.GREEN + C.BOLD)} / {color(maxb, C.YELLOW)}")
     lines.append("")
