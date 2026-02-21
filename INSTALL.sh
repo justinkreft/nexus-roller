@@ -74,16 +74,32 @@ esac
 
 echo ""
 echo "🧪 Testing installation..."
+
+# Find where pip installed the scripts
+SCRIPT_LOC=$(python3 -c "import sys; print(sys.prefix + '/bin')" 2>/dev/null)
+
 if command -v nexus-roller &> /dev/null; then
-    echo "✓ CLI installed successfully"
+    echo "✓ nexus-roller command available in PATH"
+    NEXUS_LOC=$(which nexus-roller)
+    echo "  Location: $NEXUS_LOC"
 else
-    echo "⚠️  CLI not found in PATH (may need to restart terminal)"
+    echo "⚠️  nexus-roller not found in PATH"
+    if [ -f "$SCRIPT_LOC/nexus-roller" ]; then
+        echo "  Found at: $SCRIPT_LOC/nexus-roller"
+        echo "  But $SCRIPT_LOC is not in your PATH"
+        echo ""
+        echo "  To fix, add this to your ~/.zshrc (or ~/.bash_profile):"
+        echo "    export PATH=\"$SCRIPT_LOC:\$PATH\""
+        echo ""
+        echo "  Or run commands with full path:"
+        echo "    $SCRIPT_LOC/nexus-roller 10"
+    fi
 fi
 
 if command -v nexus-roller-tui &> /dev/null; then
-    echo "✓ TUI installed successfully"
+    echo "✓ nexus-roller-tui command available in PATH"
 else
-    echo "⚠️  TUI not found in PATH (may need to restart terminal)"
+    echo "⚠️  nexus-roller-tui not found in PATH"
 fi
 
 echo ""
