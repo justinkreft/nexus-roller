@@ -4,6 +4,8 @@ A deterministic, success-maximizing d10 CLI engine with explosion mechanics, exa
 
 nexus_roller maximizes the number of success groups where the sum of dice in a group is >= threshold (default 10), using the minimum number of dice per success.
 
+📚 **[Complete Documentation Index](docs/DOCUMENTATION_INDEX.md)** | 🚀 **[Quick Start Guide](docs/setup/QUICKSTART.md)**
+
 ---
 
 ## Features
@@ -50,6 +52,8 @@ pip install -e ".[tui]"
 ```
 
 **Troubleshooting**: If you get "No such file or directory", make sure you're in the `nexus_roller` directory first (`cd nexus_roller`)
+
+**Need Help?** See the [Quick Start Guide](docs/setup/QUICKSTART.md) for detailed setup instructions, or [check your Python version](docs/setup/check_python.sh) if you're having issues.
 
 **Verify Installation**
 ```bash
@@ -369,4 +373,16 @@ from nexus_roller.simulation import compute_result
 
 ## Version History
 
-See CHANGELOG.md
+See [changelog.md](changelog.md)
+
+---
+
+## Documentation
+
+**Complete documentation available in [docs/DOCUMENTATION_INDEX.md](docs/DOCUMENTATION_INDEX.md)**
+
+- Setup guides for new computers
+- Python upgrade instructions
+- Developer documentation
+- Architecture decisions
+- Release notes
