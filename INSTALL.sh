@@ -1,0 +1,82 @@
+#!/bin/bash
+# Quick Install Script for Nexus Roller
+# Run this on a new computer to get up and running fast
+
+set -e  # Exit on error
+
+echo "🎲 Nexus Roller - Quick Install"
+echo "================================"
+echo ""
+
+# Check Python version
+if ! command -v python3 &> /dev/null; then
+    echo "❌ Python 3 not found. Please install Python 3.10 or higher."
+    exit 1
+fi
+
+PYTHON_VERSION=$(python3 --version | cut -d' ' -f2)
+echo "✓ Found Python $PYTHON_VERSION"
+
+# Check if version is 3.10+
+MAJOR=$(echo $PYTHON_VERSION | cut -d. -f1)
+MINOR=$(echo $PYTHON_VERSION | cut -d. -f2)
+if [ "$MAJOR" -lt 3 ] || { [ "$MAJOR" -eq 3 ] && [ "$MINOR" -lt 10 ]; }; then
+    echo "❌ Python 3.10 or higher required (found $PYTHON_VERSION)"
+    exit 1
+fi
+
+echo ""
+echo "Choose installation method:"
+echo "  1) Quick install (system-wide or current environment)"
+echo "  2) Virtual environment (recommended, isolated)"
+echo ""
+read -p "Enter choice [1-2]: " choice
+
+case $choice in
+    1)
+        echo ""
+        echo "📦 Installing Nexus Roller with TUI support..."
+        pip3 install -e ".[tui]"
+        ;;
+    2)
+        echo ""
+        echo "🔧 Creating virtual environment..."
+        python3 -m venv venv
+
+        echo "📦 Activating and installing..."
+        source venv/bin/activate
+        pip install --upgrade pip
+        pip install -e ".[tui]"
+
+        echo ""
+        echo "💡 To use Nexus Roller in the future, first activate the virtual environment:"
+        echo "   source venv/bin/activate"
+        ;;
+    *)
+        echo "Invalid choice. Exiting."
+        exit 1
+        ;;
+esac
+
+echo ""
+echo "🧪 Testing installation..."
+if command -v nexus-roller &> /dev/null; then
+    echo "✓ CLI installed successfully"
+else
+    echo "⚠️  CLI not found in PATH (may need to restart terminal)"
+fi
+
+if command -v nexus-roller-tui &> /dev/null; then
+    echo "✓ TUI installed successfully"
+else
+    echo "⚠️  TUI not found in PATH (may need to restart terminal)"
+fi
+
+echo ""
+echo "✅ Installation complete!"
+echo ""
+echo "Quick start:"
+echo "  nexus-roller 10           # CLI mode: roll 10 dice"
+echo "  nexus-roller-tui          # TUI mode: interactive interface"
+echo "  nexus-roller --help       # See all options"
+echo ""

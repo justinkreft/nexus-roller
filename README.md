@@ -24,22 +24,36 @@ nexus_roller maximizes the number of success groups where the sum of dice in a g
 
 ## Installation
 
-Python 3.10+ recommended.
+**Requirements:** Python 3.10 or higher
+
+**Quick Install (Recommended)**
+
+Run the install script:
+```bash
+./INSTALL.sh
+```
+
+Or install manually with pip:
+```bash
+# Option 1: Quick install with TUI support
+pip3 install -e ".[tui]"
+
+# Option 2: Virtual environment (recommended for isolation)
+python3 -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+pip install -e ".[tui]"
+```
+
+**Verify Installation**
+```bash
+nexus-roller 10          # CLI: roll 10 dice
+nexus-roller-tui         # TUI: interactive interface
+nexus-roller --help      # See all options
+```
 
 **Dependencies:**
 - CLI mode: No external dependencies (pure Python stdlib)
-- TUI mode: Requires `textual` (`pip install textual`)
-
-Clone and run:
-    git clone <repo>
-    cd nexus_roller
-
-    # CLI mode
-    python3 nexus_roller.py 8
-
-    # TUI mode (install textual first)
-    pip install textual
-    python3 nexus_roller_tui.py
+- TUI mode: `textual>=0.80.0` (auto-installed with `[tui]` option)
 
 ---
 
@@ -48,7 +62,9 @@ Clone and run:
 **1. Terminal UI (Interactive TUI)**
 
 Launch the interactive terminal interface:
-    python3 nexus_roller_tui.py
+```bash
+nexus-roller-tui
+```
 
 Features:
 - Visual interface with forms and buttons
@@ -64,23 +80,35 @@ See TUI_GUIDE.md for full documentation.
 
 **2. Command Line (CLI)**
 
-Roll 8 dice (script):
-    python3 nexus_roller.py 8
-
-Roll 8 dice (module):
-    python3 -m nexus_roller 8
+Roll 8 dice:
+```bash
+nexus-roller 8
+```
 
 Roll with explosions always on:
-    python3 nexus_roller.py 8 --explode y
+```bash
+nexus-roller 8 --explode y
+```
 
 Never explode (non-interactive):
-    python3 nexus_roller.py 8 --explode n
+```bash
+nexus-roller 8 --explode n
+```
 
 Use deterministic seed:
-    python3 nexus_roller.py 8 --seed 42
+```bash
+nexus-roller 8 --seed 42
+```
 
 Inject specific dice values:
-    python3 nexus_roller.py --dice "10,9,5,3,2,1"
+```bash
+nexus-roller --dice "10,9,5,3,2,1"
+```
+
+Alternative (run as module):
+```bash
+python3 -m nexus_roller 8
+```
 
 ---
 
@@ -153,51 +181,67 @@ run_simulation(
 ## Solver Modes
 
 Available modes:
-    --mode fast
-    --mode smart
-    --mode exact   (default)
-    --mode strict
+```bash
+nexus-roller 8 --mode fast    # Heuristic only
+nexus-roller 8 --mode smart   # Heuristic + repair pass
+nexus-roller 8 --mode exact   # Exact solver with timeout fallback (default)
+nexus-roller 8 --mode strict  # Exact only, no fallback
+```
 
 Descriptions:
-- fast   : heuristic only
-- smart  : heuristic + repair pass
-- exact  : exact solver with timeout fallback
-- strict : exact only, no fallback
+- **fast**: Heuristic only, fastest option
+- **smart**: Heuristic + repair pass
+- **exact**: Exact solver with timeout fallback (default)
+- **strict**: Exact only, no fallback (may run indefinitely)
 
 ---
 
 ## Threshold Customization
 
 Set custom success threshold (default: 10):
-    python3 nexus_roller.py 8 --threshold 12
-    python3 nexus_roller.py --dice "5,4,3,2,1" --threshold 5
+```bash
+nexus-roller 8 --threshold 12
+nexus-roller --dice "5,4,3,2,1" --threshold 5
+```
 
 ---
 
 ## JSON Output
 
 Structured JSON output for scripting:
-    python3 nexus_roller.py 8 --format json
-    python3 nexus_roller.py 10 --format json --explode y
+```bash
+nexus-roller 8 --format json
+nexus-roller 10 --format json --explode y
+```
 
 Compact output mode:
-    python3 nexus_roller.py 8 --quiet
+```bash
+nexus-roller 8 --quiet
+```
 
 ---
 
 ## Simulation Mode (v1.4)
 
 Run 10,000 trials:
-    python3 nexus_roller.py 8 --simulate 10000
+```bash
+nexus-roller 8 --simulate 10000
+```
 
 With explosions:
-    python3 nexus_roller.py 8 --simulate 10000 --explode y
+```bash
+nexus-roller 8 --simulate 10000 --explode y
+```
 
 Probability of hitting >= 5 successes:
-    python3 nexus_roller.py 8 --simulate 20000 --explode y --target 5
+```bash
+nexus-roller 8 --simulate 20000 --explode y --target 5
+```
 
 Histogram:
-    python3 nexus_roller.py 8 --simulate 10000 --hist
+```bash
+nexus-roller 8 --simulate 10000 --hist
+```
 
 ---
 
@@ -262,10 +306,18 @@ Given N d10 dice, group them to maximize the number of success groups where each
 ## Testing
 
 Run unit tests:
-    python3 test_nexus_roller.py
+```bash
+pytest test_nexus_roller.py
+# or
+python3 test_nexus_roller.py
+```
 
-Run smoke tests:
-    python3 test.py
+Run TUI tests:
+```bash
+pytest test_tui.py
+# or
+python3 test_tui.py
+```
 
 Unit tests cover:
 - Solver algorithms (heuristic, exact, repair)
@@ -273,6 +325,7 @@ Unit tests cover:
 - Property invariants (valid successes, dice conservation)
 - Edge cases (empty pool, threshold boundaries)
 - Regression tests (known bugs)
+- TUI components and interactions
 
 ---
 
