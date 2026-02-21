@@ -28,7 +28,12 @@ nexus_roller maximizes the number of success groups where the sum of dice in a g
 
 **Quick Install (Recommended)**
 
-Run the install script:
+First, navigate to the nexus_roller directory:
+```bash
+cd nexus_roller
+```
+
+Then run the install script:
 ```bash
 ./INSTALL.sh
 ```
@@ -43,6 +48,8 @@ python3 -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
 pip install -e ".[tui]"
 ```
+
+**Troubleshooting**: If you get "No such file or directory", make sure you're in the `nexus_roller` directory first (`cd nexus_roller`)
 
 **Verify Installation**
 ```bash

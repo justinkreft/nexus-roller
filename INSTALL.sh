@@ -8,6 +8,20 @@ echo "🎲 Nexus Roller - Quick Install"
 echo "================================"
 echo ""
 
+# Check if we're in the right directory
+if [ ! -f "pyproject.toml" ]; then
+    echo "❌ Error: pyproject.toml not found!"
+    echo ""
+    echo "You need to run this script from the nexus_roller directory."
+    echo "Try this:"
+    echo "  cd nexus_roller"
+    echo "  ./INSTALL.sh"
+    echo ""
+    exit 1
+fi
+
+echo "✓ Found pyproject.toml (in correct directory)"
+
 # Check Python version
 if ! command -v python3 &> /dev/null; then
     echo "❌ Python 3 not found. Please install Python 3.10 or higher."
