@@ -193,8 +193,10 @@ def parse_args(argv: List[str]) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
-def main(argv: List[str]) -> int:
+def main(argv: Optional[List[str]] = None) -> int:
     """Main CLI entry point."""
+    if argv is None:
+        argv = sys.argv
     args = parse_args(argv[1:])
     # Disable colors for JSON mode or if explicitly requested
     formatters.USE_COLOR = not args.no_color and args.format != "json"
