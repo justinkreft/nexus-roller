@@ -162,6 +162,27 @@ This determines whether to:
 
 ## Status
 
-**Current:** Ground zero established (CLI v1.4 complete)
-**Next:** Decision on path forward
-**Date:** 2026-02-19
+**Completed Steps:**
+- ✅ CLI Base (v1.1-1.4): Solvers, simulation, probability engine
+- ✅ TUI Foundation (v1.5): Basic interactive interface
+- ✅ TUI Enhanced (v1.6): Session history, statistics, help system
+
+**Decision Made:** Path D - Keep this project stable, build web as separate project
+**This Project:** Feature-complete, maintenance mode (v1.6+)
+**New Project:** nexus_roller_web (multiplayer web app)
+**Last Updated:** 2026-02-20
+
+---
+
+## Evolution Complete for This Project
+
+This project (nexus_roller) is now **complete and stable**:
+- Excellent CLI for power users
+- Feature-rich TUI for interactive terminal use
+- Comprehensive documentation and tests
+- Reference implementation for solver algorithms
+
+**Future of this project:** Maintenance only (bug fixes, minor polish)
+**Future of web vision:** New separate project (nexus_roller_web)
+
+See NEW_PROJECT_SETUP.md for web project plan.

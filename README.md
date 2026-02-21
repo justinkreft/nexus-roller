@@ -17,6 +17,8 @@ nexus_roller maximizes the number of success groups where the sum of dice in a g
 - JSON output
 - Monte Carlo simulation engine
 - ASCII histogram support
+- Interactive TUI with session tracking
+- Session history and statistics
 
 ---
 
@@ -50,10 +52,15 @@ Launch the interactive terminal interface:
 
 Features:
 - Visual interface with forms and buttons
-- Real-time dice rolling
-- Color-coded results
-- Keyboard shortcuts (R=roll, C=clear, Q=quit)
+- Real-time dice rolling with color-coded results
+- Session history tracking (last 100 rolls)
+- Live statistics (avg successes, best/worst, explosion rate)
+- Help screen with keyboard shortcuts (press H or ?)
+- Toggleable stats panel (press S)
+- Keyboard shortcuts (R=roll, C=clear, S=toggle stats, H=help, Q=quit)
 - Configurable settings (mode, explosions, threshold)
+
+See TUI_GUIDE.md for full documentation.
 
 **2. Command Line (CLI)**
 

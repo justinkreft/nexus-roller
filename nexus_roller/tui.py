@@ -4,10 +4,15 @@ Terminal UI for nexus_roller using Textual.
 Provides an interactive terminal interface for rolling dice and viewing results.
 """
 
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import List, Optional
+
 from textual.app import App, ComposeResult
-from textual.containers import Container, Horizontal, Vertical
-from textual.widgets import Header, Footer, Button, Static, Input, Select, Label
+from textual.containers import Container, Horizontal, Vertical, ScrollableContainer
+from textual.widgets import Header, Button, Static, Input, Select, Label
 from textual.binding import Binding
+from textual.screen import Screen
 from textual import events
 import random
 
@@ -15,6 +20,34 @@ from .core import THRESHOLD
 from .dice import roll_d10, resolve_explosions
 from .simulation import compute_result
 from .formatters import color, C
+
+
+# ============================================================================
+# DATA STRUCTURES
+# ============================================================================
+
+@dataclass
+class RollHistoryEntry:
+    """Single roll history record."""
+    timestamp: str  # HH:MM:SS format
+    dice_count: int
+    mode: str
+    explode_setting: str  # "ask", "y", "n"
+    did_explode: bool
+    pre_successes: int
+    post_successes: Optional[int]  # None if no explosion
+    total_dice_final: int
+
+
+@dataclass
+class SessionStats:
+    """Aggregate session statistics."""
+    total_rolls: int = 0
+    total_explosions: int = 0
+    total_successes: int = 0
+    best_roll_successes: int = 0
+    worst_roll_successes: int = 999
+    mode_usage: dict = field(default_factory=dict)
 
 
 class ResultDisplay(Container):
@@ -64,13 +97,94 @@ class ControlPanel(Container):
             id="explode_select"
         )
 
-        with Horizontal(classes="buttons"):
-            yield Button("Roll Dice", variant="primary", id="roll_button")
-            yield Button("Clear", variant="default", id="clear_button")
+        yield Button("Roll Dice", variant="primary", id="roll_button", classes="button")
+        yield Button("Clear", variant="default", id="clear_button", classes="button")
+
+
+class HistoryPanel(Container):
+    """Widget displaying session statistics and roll history."""
+
+    def compose(self) -> ComposeResult:
+        """Create child widgets."""
+        # Stats section at top
+        yield Static("Session Stats\n─────────────\nNo rolls yet", id="stats_text")
+
+        # Separator
+        yield Static("─" * 48, id="stats_separator")
+
+        # History section (scrollable)
+        with ScrollableContainer(id="history_scroll"):
+            yield Static("History\n───────\nNo rolls yet", id="history_text")
+
+
+class BindingsFooter(Static):
+    """Custom footer that displays keyboard shortcuts."""
+
+    DEFAULT_CSS = """
+    BindingsFooter {
+        dock: bottom;
+        height: 1;
+        background: $panel;
+        color: $text;
+        text-style: bold;
+    }
+    """
+
+    def on_mount(self) -> None:
+        """Update footer with bindings when mounted."""
+        # Get visible bindings from app
+        bindings = [b for b in self.app.BINDINGS if b.show]
+
+        # Format as footer text
+        parts = []
+        for binding in bindings:
+            key = binding.key.upper()
+            desc = binding.description
+            parts.append(f"{key} {desc}")
+
+        footer_text = "  ".join(parts)
+        self.update(footer_text)
+
+
+class HelpScreen(Screen):
+    """Help screen showing keyboard shortcuts."""
+
+    BINDINGS = [
+        Binding("escape", "dismiss", "Close"),
+        Binding("q", "dismiss", "Close"),
+    ]
+
+    def compose(self) -> ComposeResult:
+        """Create help screen content."""
+        help_text = """[bold cyan]╔═══════════════════════════════════╗[/]
+[bold cyan]║     NEXUS ROLLER - SHORTCUTS      ║[/]
+[bold cyan]╠═══════════════════════════════════╣[/]
+[bold cyan]║[/]                                   [bold cyan]║[/]
+[bold cyan]║[/]  [bold white]r[/]       Roll dice              [bold cyan]║[/]
+[bold cyan]║[/]  [bold white]c[/]       Clear results          [bold cyan]║[/]
+[bold cyan]║[/]  [bold white]s[/]       Toggle stats panel     [bold cyan]║[/]
+[bold cyan]║[/]  [bold white]h / ?[/]   Show this help         [bold cyan]║[/]
+[bold cyan]║[/]  [bold white]ESC[/]     Close help             [bold cyan]║[/]
+[bold cyan]║[/]  [bold white]q[/]       Quit application       [bold cyan]║[/]
+[bold cyan]║[/]                                   [bold cyan]║[/]
+[bold cyan]╚═══════════════════════════════════╝[/]"""
+
+        with Container(id="help_container"):
+            yield Static(help_text, id="help_text")
+
+    def action_dismiss(self) -> None:
+        """Close the help screen."""
+        self.app.pop_screen()
 
 
 class NexusRollerApp(App):
     """Nexus Roller TUI Application."""
+
+    SCREENS = {"help": HelpScreen}
+
+    # Enable header and footer display
+    TITLE = "Nexus Roller"
+    SUB_TITLE = "d10 Success Optimizer"
 
     CSS = """
     Screen {
@@ -78,23 +192,54 @@ class NexusRollerApp(App):
     }
 
     #main_container {
-        height: 100%;
+        height: 1fr;
         padding: 1 2;
+        layout: horizontal;
     }
 
     #control_panel {
-        width: 40;
-        height: 100%;
+        width: 30;
         border: solid $primary;
         padding: 1 2;
         overflow-y: auto;
     }
 
     #result_display {
-        height: 100%;
+        width: 1fr;
         border: solid $accent;
         padding: 1 2;
         overflow-y: auto;
+    }
+
+    #history_panel {
+        width: 50;
+        border-left: solid $primary;
+        padding: 1 2;
+    }
+
+    #history_panel.collapsed {
+        width: 3;
+        padding: 0;
+    }
+
+    #stats_text {
+        height: auto;
+        margin-bottom: 1;
+    }
+
+    #stats_separator {
+        height: auto;
+        margin-bottom: 1;
+        color: $primary;
+    }
+
+    #history_scroll {
+        height: 1fr;
+        overflow-y: auto;
+    }
+
+    #history_text {
+        height: auto;
     }
 
     .label {
@@ -110,13 +255,9 @@ class NexusRollerApp(App):
         margin-bottom: 1;
     }
 
-    .buttons {
+    .button {
         margin-top: 1;
-        height: auto;
-    }
-
-    Button {
-        margin-right: 1;
+        width: 100%;
     }
 
     #result_text {
@@ -139,12 +280,33 @@ class NexusRollerApp(App):
     #explosion_buttons_container Button {
         width: 1fr;
     }
+
+    /* Help screen styles */
+    HelpScreen {
+        align: center middle;
+    }
+
+    #help_container {
+        width: 50;
+        height: auto;
+        border: thick $primary;
+        background: $surface;
+        padding: 2;
+    }
+
+    #help_text {
+        height: auto;
+        text-align: center;
+    }
     """
 
     BINDINGS = [
         Binding("q", "quit", "Quit"),
         Binding("r", "roll", "Roll"),
         Binding("c", "clear", "Clear"),
+        Binding("s", "toggle_stats", "Stats"),
+        Binding("h", "help", "Help"),
+        Binding("?", "help", "Help", show=False),  # Works but not shown in footer
     ]
 
     def __init__(self):
@@ -153,16 +315,19 @@ class NexusRollerApp(App):
         # State for pending explosion decision
         self.pending_explosion = None  # Stores (initial_sorted, pre_result, mode, threshold)
         self.current_result_text = ""  # Track current result text for appending
+        # Session tracking
+        self.history: List[RollHistoryEntry] = []
+        self.stats: SessionStats = SessionStats()
+        self.stats_panel_visible: bool = True
 
     def compose(self) -> ComposeResult:
         """Create child widgets for the app."""
-        yield Header()
-
+        yield Header(show_clock=False)
         with Horizontal(id="main_container"):
             yield ControlPanel(id="control_panel")
             yield ResultDisplay(id="result_display")
-
-        yield Footer()
+            yield HistoryPanel(id="history_panel")
+        yield BindingsFooter()
 
     def on_mount(self) -> None:
         """Focus dice input on startup."""
@@ -175,6 +340,120 @@ class NexusRollerApp(App):
     def action_clear(self) -> None:
         """Handle clear action (keyboard shortcut)."""
         self.query_one("#clear_button").press()
+
+    def action_toggle_stats(self) -> None:
+        """Toggle the stats/history panel visibility."""
+        history_panel = self.query_one("#history_panel")
+        self.stats_panel_visible = not self.stats_panel_visible
+        if self.stats_panel_visible:
+            history_panel.remove_class("collapsed")
+        else:
+            history_panel.add_class("collapsed")
+
+    def action_help(self) -> None:
+        """Show the help screen."""
+        self.push_screen("help")
+
+    def _record_roll(
+        self,
+        dice_count: int,
+        mode: str,
+        explode_setting: str,
+        did_explode: bool,
+        pre_successes: int,
+        post_successes: Optional[int],
+        total_dice_final: int
+    ) -> None:
+        """Record a roll in history and update statistics."""
+        # Create history entry
+        timestamp = datetime.now().strftime("%H:%M:%S")
+        entry = RollHistoryEntry(
+            timestamp=timestamp,
+            dice_count=dice_count,
+            mode=mode,
+            explode_setting=explode_setting,
+            did_explode=did_explode,
+            pre_successes=pre_successes,
+            post_successes=post_successes,
+            total_dice_final=total_dice_final
+        )
+
+        # Keep only last 100 entries
+        self.history.append(entry)
+        if len(self.history) > 100:
+            self.history = self.history[-100:]
+
+        # Update statistics
+        self.stats.total_rolls += 1
+        if did_explode:
+            self.stats.total_explosions += 1
+
+        # Use post-explosion successes if available, otherwise pre-explosion
+        final_successes = post_successes if post_successes is not None else pre_successes
+        self.stats.total_successes += final_successes
+
+        if final_successes > self.stats.best_roll_successes:
+            self.stats.best_roll_successes = final_successes
+        if final_successes < self.stats.worst_roll_successes:
+            self.stats.worst_roll_successes = final_successes
+
+        # Track mode usage
+        self.stats.mode_usage[mode] = self.stats.mode_usage.get(mode, 0) + 1
+
+        # Update display
+        self._update_stats_display()
+        self._update_history_display()
+
+    def _update_stats_display(self) -> None:
+        """Update the statistics display."""
+        if self.stats.total_rolls == 0:
+            stats_text = "Session Stats\n─────────────\nNo rolls yet"
+        else:
+            avg_success = self.stats.total_successes / self.stats.total_rolls
+            explosion_pct = (self.stats.total_explosions / self.stats.total_rolls) * 100
+
+            stats_lines = []
+            stats_lines.append("[bold cyan]Session Stats[/]")
+            stats_lines.append("─────────────")
+            stats_lines.append(f"[bold]Rolls:[/] [yellow]{self.stats.total_rolls}[/]")
+            stats_lines.append(f"[bold]Avg Success:[/] [green]{avg_success:.1f}[/]")
+            stats_lines.append(f"[bold]Best:[/] [green]{self.stats.best_roll_successes}[/]  [bold]Worst:[/] [red]{self.stats.worst_roll_successes}[/]")
+            stats_lines.append(f"[bold]Explosions:[/] [magenta]{explosion_pct:.0f}%[/] ({self.stats.total_explosions}/{self.stats.total_rolls})")
+
+            stats_text = "\n".join(stats_lines)
+
+        self.query_one("#stats_text", Static).update(stats_text)
+
+    def _update_history_display(self) -> None:
+        """Update the history display."""
+        if not self.history:
+            history_text = "History\n───────\nNo rolls yet"
+        else:
+            history_lines = []
+            history_lines.append("[bold cyan]History[/]")
+            history_lines.append("───────")
+
+            # Show last 20 rolls in reverse chronological order
+            recent = list(reversed(self.history[-20:]))
+            for entry in recent:
+                mode_short = entry.mode[0].upper()  # F, S, E, or St
+
+                if entry.did_explode and entry.post_successes is not None:
+                    # Show both pre and post explosion successes
+                    success_str = f"{entry.pre_successes}s+{entry.post_successes - entry.pre_successes}"
+                    explode_indicator = "[magenta]💥[/]"
+                else:
+                    success_str = f"{entry.pre_successes}s"
+                    explode_indicator = ""
+
+                history_lines.append(
+                    f"[dim]{entry.timestamp}[/] [yellow]{entry.dice_count}d[/] → "
+                    f"[green]{success_str}[/] [dim]({mode_short})[/] {explode_indicator}"
+                )
+
+            history_text = "\n".join(history_lines)
+
+        self.query_one("#history_text", Static).update(history_text)
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
         """Handle button presses."""
@@ -317,8 +596,8 @@ class NexusRollerApp(App):
                 output_lines.append(f"[bold yellow]   Click a button below to decide![/]")
                 output_lines.append(f"[bold yellow]{'=' * 60}[/]")
 
-                # Store pending explosion state
-                self.pending_explosion = (initial_sorted, pre_result, mode, threshold)
+                # Store pending explosion state (also store dice_count and explode_mode for history)
+                self.pending_explosion = (initial_sorted, pre_result, mode, threshold, n, explode_mode)
 
                 # Show explosion decision buttons
                 self.query_one("#explosion_buttons_container").add_class("visible")
@@ -401,6 +680,28 @@ class NexusRollerApp(App):
                 output_lines.append(f"  [red]{post_result.remainders}[/]")
                 output_lines.append(f"  Remainder Dice Count: [bold red]{len(post_result.remainders)}[/]")
 
+                # Record the roll with explosion
+                self._record_roll(
+                    dice_count=n,
+                    mode=mode,
+                    explode_setting=explode_mode,
+                    did_explode=True,
+                    pre_successes=len(pre_result.successes),
+                    post_successes=len(post_result.successes),
+                    total_dice_final=len(final_sorted)
+                )
+        else:
+            # No explosions - record the roll
+            self._record_roll(
+                dice_count=n,
+                mode=mode,
+                explode_setting=explode_mode,
+                did_explode=False,
+                pre_successes=len(pre_result.successes),
+                post_successes=None,
+                total_dice_final=len(initial_sorted)
+            )
+
         self.current_result_text = "\n".join(output_lines)
         result_text.update(self.current_result_text)
 
@@ -412,13 +713,25 @@ class NexusRollerApp(App):
         if not self.pending_explosion:
             return
 
-        initial_sorted, pre_result, mode, threshold = self.pending_explosion
+        initial_sorted, pre_result, mode, threshold, dice_count, explode_mode = self.pending_explosion
         result_text = self.query_one("#result_text", Static)
 
         if not should_explode:
             # User chose not to explode - just show final message
             self.current_result_text += "\n\n[bold]No explosions performed.[/]"
             result_text.update(self.current_result_text)
+
+            # Record the roll without explosion
+            self._record_roll(
+                dice_count=dice_count,
+                mode=mode,
+                explode_setting=explode_mode,
+                did_explode=False,
+                pre_successes=len(pre_result.successes),
+                post_successes=None,
+                total_dice_final=len(initial_sorted)
+            )
+
             self.pending_explosion = None
             return
 
@@ -494,6 +807,17 @@ class NexusRollerApp(App):
         # Append to existing display
         self.current_result_text += "\n" + "\n".join(output_lines)
         result_text.update(self.current_result_text)
+
+        # Record the roll with explosion
+        self._record_roll(
+            dice_count=dice_count,
+            mode=mode,
+            explode_setting=explode_mode,
+            did_explode=True,
+            pre_successes=len(pre_result.successes),
+            post_successes=len(post_result.successes),
+            total_dice_final=len(final_sorted)
+        )
 
         self.pending_explosion = None
 
