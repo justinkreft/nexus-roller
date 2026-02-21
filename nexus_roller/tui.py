@@ -514,76 +514,13 @@ class NexusRollerApp(App):
             threshold=threshold
         )
 
-        # Build result text
-        output_lines = []
-        output_lines.append(f"[bold cyan]{'=' * 60}[/]")
-        output_lines.append(f"[bold cyan]NEXUS ROLLER — PRE-EXPLOSION[/]")
-        output_lines.append(f"[bold cyan]{'=' * 60}[/]")
-        output_lines.append("")
-
-        # Explosion status
-        output_lines.append("[dim]⦿ EXPLOSIONS: OFF[/]")
-
-        # Solver status
-        if mode == "fast":
-            output_lines.append("[cyan]⚡ Fast mode: heuristic solver[/]")
-        elif mode == "smart":
-            output_lines.append("[cyan]🔧 Smart mode: heuristic + repair pass[/]")
-        elif mode == "strict":
-            output_lines.append("[green]✓ Strict mode: exact solver[/]")
-        elif mode == "exact":
-            if pre_result.used_exact_solver:
-                output_lines.append("[green]✓ Exact solver: finished[/]")
-            elif pre_result.timed_out:
-                output_lines.append("[bold magenta]⏱ Exact solver: timed out → heuristic fallback[/]")
-            else:
-                output_lines.append("[magenta]ⓘ Exact mode: pool too large, using heuristic[/]")
-        output_lines.append("")
-
-        # Dice pool with legend
-        output_lines.append(f"[bold blue]Dice Pool:[/]")
-        output_lines.append(f"  {self.format_dice_pool(initial_sorted)}")
-        output_lines.append(f"  Legend: [bold yellow]10[/]  [cyan]other[/]")
-        output_lines.append("")
-
-        # Totals section
-        output_lines.append(f"[bold blue]Totals:[/]")
-        output_lines.append(f"  Total Dice: [yellow]{len(initial_sorted)}[/]")
-        output_lines.append(f"  Sum of Dice: [yellow]{pre_result.total_sum}[/]")
-        output_lines.append(f"  Max Successes Possible: [yellow]{pre_result.max_success_bound}[/]")
-        output_lines.append(f"  Overfill (wasted pips): [cyan]{pre_result.overfill}[/]")
-
-        # Status
-        if pre_result.verified_optimal:
-            if len(pre_result.successes) == pre_result.max_success_bound:
-                output_lines.append(f"  Status: [bold green]OPTIMAL (hit theoretical ceiling)[/]")
-            else:
-                output_lines.append(f"  Status: [bold green]OPTIMAL (verified by solver)[/]")
-        else:
-            output_lines.append(f"  Status: [bold magenta]Optimality not guaranteed (below ceiling)[/]")
-        output_lines.append("")
-
-        # Success Meter
-        achieved = len(pre_result.successes)
-        maxb = pre_result.max_success_bound
-        meter_width = 22
-        filled = int(round((achieved / maxb) * meter_width)) if maxb > 0 else 0
-        filled = max(0, min(meter_width, filled))
-        meter = "█" * filled + "░" * (meter_width - filled)
-        output_lines.append(f"[bold green]Success Meter:[/]")
-        output_lines.append(f"  [green]{meter}[/]  [bold green]{achieved}[/] / [yellow]{maxb}[/]")
-        output_lines.append("")
-
-        # Successes
-        output_lines.append(f"[bold green]Successes ({len(pre_result.successes)}):[/]")
-        for idx, group in enumerate(pre_result.successes, 1):
-            output_lines.append(f"  [green]#{idx:02d}[/] {group}  (sum=[green]{sum(group)}[/])")
-        output_lines.append("")
-
-        # Remainders
-        output_lines.append(f"[bold red]Remainders:[/]")
-        output_lines.append(f"  [red]{pre_result.remainders}[/]")
-        output_lines.append(f"  Remainder Dice Count: [bold red]{len(pre_result.remainders)}[/]")
+        # Build result text using helper method
+        output_lines = self._format_result_section(
+            title="PRE-EXPLOSION",
+            result=pre_result,
+            dice_pool=initial_sorted,
+            mode=mode
+        )
 
         # Handle explosions
         tens = initial_sorted.count(10)
@@ -750,59 +687,15 @@ class NexusRollerApp(App):
             threshold=threshold
         )
 
-        # Build post-explosion output
-        output_lines = []
-        output_lines.append("")
-        output_lines.append(f"[bold cyan]{'=' * 60}[/]")
-        output_lines.append(f"[bold cyan]NEXUS ROLLER — POST-EXPLOSION[/]")
-        output_lines.append(f"[bold cyan]{'=' * 60}[/]")
-        output_lines.append("")
-
-        output_lines.append(f"[bold magenta]Explosion Rolls:[/]")
-        output_lines.append(f"  [magenta]{sorted(explosion_rolls, reverse=True)}[/]")
-        output_lines.append("")
-
-        output_lines.append(f"[bold blue]Dice Pool:[/]")
-        output_lines.append(f"  {self.format_dice_pool(final_sorted, explosion_rolls)}")
-        output_lines.append(f"  Legend: [cyan]original[/]  [bold yellow]10[/]  [bold magenta]exploded[/]")
-        output_lines.append("")
-
-        # Totals section
-        output_lines.append(f"[bold blue]Totals:[/]")
-        output_lines.append(f"  Total Dice: [yellow]{len(final_sorted)}[/]")
-        output_lines.append(f"  Sum of Dice: [yellow]{post_result.total_sum}[/]")
-        output_lines.append(f"  Max Successes Possible: [yellow]{post_result.max_success_bound}[/]")
-        output_lines.append(f"  Overfill (wasted pips): [cyan]{post_result.overfill}[/]")
-
-        # Status
-        if post_result.verified_optimal:
-            if len(post_result.successes) == post_result.max_success_bound:
-                output_lines.append(f"  Status: [bold green]OPTIMAL (hit theoretical ceiling)[/]")
-            else:
-                output_lines.append(f"  Status: [bold green]OPTIMAL (verified by solver)[/]")
-        else:
-            output_lines.append(f"  Status: [bold magenta]Optimality not guaranteed (below ceiling)[/]")
-        output_lines.append("")
-
-        # Success Meter
-        achieved = len(post_result.successes)
-        maxb = post_result.max_success_bound
-        meter_width = 22
-        filled = int(round((achieved / maxb) * meter_width)) if maxb > 0 else 0
-        filled = max(0, min(meter_width, filled))
-        meter = "█" * filled + "░" * (meter_width - filled)
-        output_lines.append(f"[bold green]Success Meter:[/]")
-        output_lines.append(f"  [green]{meter}[/]  [bold green]{achieved}[/] / [yellow]{maxb}[/]")
-        output_lines.append("")
-
-        output_lines.append(f"[bold green]Successes ({len(post_result.successes)}):[/]")
-        for idx, group in enumerate(post_result.successes, 1):
-            output_lines.append(f"  [green]#{idx:02d}[/] {group}  (sum=[green]{sum(group)}[/])")
-        output_lines.append("")
-
-        output_lines.append(f"[bold red]Remainders:[/]")
-        output_lines.append(f"  [red]{post_result.remainders}[/]")
-        output_lines.append(f"  Remainder Dice Count: [bold red]{len(post_result.remainders)}[/]")
+        # Build post-explosion output using helper method
+        output_lines = [""]  # Add blank line before section
+        output_lines.extend(self._format_result_section(
+            title="POST-EXPLOSION",
+            result=post_result,
+            dice_pool=final_sorted,
+            explosion_rolls=explosion_rolls,
+            legend_text="[cyan]original[/]  [bold yellow]10[/]  [bold magenta]exploded[/]"
+        ))
 
         # Append to existing display
         self.current_result_text += "\n" + "\n".join(output_lines)
@@ -820,6 +713,114 @@ class NexusRollerApp(App):
         )
 
         self.pending_explosion = None
+
+    def _format_result_section(
+        self,
+        title: str,
+        result,
+        dice_pool: List[int],
+        explosion_rolls: Optional[List[int]] = None,
+        mode: Optional[str] = None,
+        legend_text: Optional[str] = None
+    ) -> List[str]:
+        """
+        Format a result section (pre or post explosion) with consistent structure.
+        Eliminates duplication between pre and post-explosion formatting.
+
+        Args:
+            title: Section title (e.g., "PRE-EXPLOSION", "POST-EXPLOSION")
+            result: Result object with successes, remainders, etc.
+            dice_pool: Dice to display
+            explosion_rolls: Optional explosion roll data for highlighting
+            mode: Optional solver mode for status display
+            legend_text: Optional custom legend text
+
+        Returns:
+            List of formatted output lines
+        """
+        from .core import SUCCESS_METER_WIDTH
+
+        output_lines = []
+        output_lines.append(f"[bold cyan]{'=' * 60}[/]")
+        output_lines.append(f"[bold cyan]NEXUS ROLLER — {title}[/]")
+        output_lines.append(f"[bold cyan]{'=' * 60}[/]")
+        output_lines.append("")
+
+        # Explosion status (only for pre-explosion)
+        if "PRE" in title:
+            output_lines.append("[dim]⦿ EXPLOSIONS: OFF[/]")
+
+        # Solver status (if mode provided)
+        if mode:
+            if mode == "fast":
+                output_lines.append("[cyan]⚡ Fast mode: heuristic solver[/]")
+            elif mode == "smart":
+                output_lines.append("[cyan]🔧 Smart mode: heuristic + repair pass[/]")
+            elif mode == "strict":
+                output_lines.append("[green]✓ Strict mode: exact solver[/]")
+            elif mode == "exact":
+                if result.used_exact_solver:
+                    output_lines.append("[green]✓ Exact solver: finished[/]")
+                elif result.timed_out:
+                    output_lines.append("[bold magenta]⏱ Exact solver: timed out → heuristic fallback[/]")
+                else:
+                    output_lines.append("[magenta]ⓘ Exact mode: pool too large, using heuristic[/]")
+            output_lines.append("")
+
+        # Show explosion rolls (for post-explosion)
+        if explosion_rolls:
+            output_lines.append(f"[bold magenta]Explosion Rolls:[/]")
+            output_lines.append(f"  [magenta]{sorted(explosion_rolls, reverse=True)}[/]")
+            output_lines.append("")
+
+        # Dice pool with legend
+        output_lines.append(f"[bold blue]Dice Pool:[/]")
+        output_lines.append(f"  {self.format_dice_pool(dice_pool, explosion_rolls)}")
+        if legend_text:
+            output_lines.append(f"  Legend: {legend_text}")
+        else:
+            output_lines.append(f"  Legend: [bold yellow]10[/]  [cyan]other[/]")
+        output_lines.append("")
+
+        # Totals section
+        output_lines.append(f"[bold blue]Totals:[/]")
+        output_lines.append(f"  Total Dice: [yellow]{len(dice_pool)}[/]")
+        output_lines.append(f"  Sum of Dice: [yellow]{result.total_sum}[/]")
+        output_lines.append(f"  Max Successes Possible: [yellow]{result.max_success_bound}[/]")
+        output_lines.append(f"  Overfill (wasted pips): [cyan]{result.overfill}[/]")
+
+        # Status
+        if result.verified_optimal:
+            if len(result.successes) == result.max_success_bound:
+                output_lines.append(f"  Status: [bold green]OPTIMAL (hit theoretical ceiling)[/]")
+            else:
+                output_lines.append(f"  Status: [bold green]OPTIMAL (verified by solver)[/]")
+        else:
+            output_lines.append(f"  Status: [bold magenta]Optimality not guaranteed (below ceiling)[/]")
+        output_lines.append("")
+
+        # Success Meter
+        achieved = len(result.successes)
+        maxb = result.max_success_bound
+        filled = int(round((achieved / maxb) * SUCCESS_METER_WIDTH)) if maxb > 0 else 0
+        filled = max(0, min(SUCCESS_METER_WIDTH, filled))
+        meter = "█" * filled + "░" * (SUCCESS_METER_WIDTH - filled)
+        output_lines.append(f"[bold green]Success Meter:[/]")
+        output_lines.append(f"  [green]{meter}[/]  [bold green]{achieved}[/] / [yellow]{maxb}[/]")
+        output_lines.append("")
+
+        # Successes
+        output_lines.append(f"[bold green]Successes ({len(result.successes)}):[/]")
+        for idx, group in enumerate(result.successes, 1):
+            output_lines.append(f"  [green]#{idx:02d}[/] {group}  (sum=[green]{sum(group)}[/])")
+        output_lines.append("")
+
+        # Remainders
+        output_lines.append(f"[bold red]Remainders:[/]")
+        output_lines.append(f"  [red]{result.remainders}[/]")
+        output_lines.append(f"  Remainder Dice Count: [bold red]{len(result.remainders)}[/]")
+
+        return output_lines
 
     def format_dice_pool(self, pool, explosions=None):
         """Format dice pool with color coding using Rich markup."""
